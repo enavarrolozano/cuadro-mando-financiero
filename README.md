@@ -1,81 +1,52 @@
-# Cuadro de Mando Personal
+# Cuadro de mando financiero
 
-Aplicación web de gestión y seguimiento de finanzas personales, diseñada para ejecutarse en un servidor propio, como Synology NAS.
+Aplicación web para visualizar y gestionar información financiera personal mediante un panel sencillo. El proyecto combina una demo pública con datos ficticios y una instalación privada que puede utilizar Excel y PHP.
 
-Permite centralizar la información económica personal, consultar movimientos, gestionar gastos y controlar la evolución financiera mediante una interfaz web.
+**[🚀 Abrir la demo pública](https://enavarrolozano.github.io/cuadro-mando-financiero/)** · [Ver el código fuente](https://github.com/enavarrolozano/cuadro-mando-financiero)
 
-## Características
+## Demo pública
 
-- Gestión de finanzas personales.
-- Excel como fuente principal de datos.
-- Importación y lectura de archivos Excel.
-- API PHP para consultar y guardar información.
-- Panel de control con información financiera.
-- Ejecución en servidores NAS Synology.
-- Almacenamiento local de los datos.
+La demo se publica con GitHub Pages y funciona directamente en el navegador:
 
-## Datos de demostración
+- Incluye saldos, gastos, movimientos y una nómina de ejemplo. Todos los datos son ficticios.
+- Permite explorar las pantallas y probar cambios. Estos se guardan en el almacenamiento local de ese navegador y no se envían a un servidor.
+- **Restablecer demo** recupera los datos de ejemplo.
+- GitHub Pages no ejecuta PHP. Por eso, las funciones que requieren el servidor —como vincular un Excel local o importar nóminas PDF— no están disponibles en la demo.
 
-La aplicación incluye saldos, gastos, movimientos y una nómina ficticios para mostrar sus pantallas. No corresponden a cuentas ni personas reales.
+## Funcionalidades
 
-## Demo pública con GitHub Pages
-
-GitHub Pages publica archivos estáticos y no ejecuta PHP. La demo detecta GitHub Pages y funciona en modo local: sus cambios se guardan únicamente en el almacenamiento del navegador de cada visitante. No hay un servidor compartido ni se envían datos a una API. El botón **Restablecer demo** recupera los datos ficticios iniciales.
-
-Para publicarla:
-
-1. Sube el contenido del repositorio a GitHub.
-2. En el repositorio, abre **Settings → Pages**.
-3. En **Build and deployment**, elige **Deploy from a branch**, selecciona `main` y la carpeta `/ (root)`, y guarda.
-4. Cuando GitHub indique que está publicada, abre la dirección `https://TU-USUARIO.github.io/NOMBRE-DEL-REPOSITORIO/`.
-
-La demo pública oculta la conexión con Excel local y la importación de nóminas PDF, que requieren un servidor PHP. La importación bancaria no se ofrece en la cabecera de la demo. Las bibliotecas visuales se cargan desde CDN, por lo que el navegador necesita conexión a Internet.
-
-GitHub Pages sirve la interfaz de demostración, no la API PHP. Para usar la aplicación con Excel en un Synology, instala el proyecto en tu servidor privado y protege todas las rutas de la API. No publiques datos reales ni expongas esa instalación directamente a Internet.
+- Resumen visual de saldos y evolución financiera.
+- Registro de saldos, gastos, aportaciones y suscripciones.
+- Consulta y clasificación de movimientos.
+- Seguimiento de nóminas y gastos del vehículo.
+- Exportación de una copia Excel desde la interfaz.
 
 ## Tecnologías
 
 - HTML, CSS y JavaScript.
-- PHP 7.4 o superior compatible.
-- Composer.
-- PhpSpreadsheet.
-- Microsoft Excel como formato de almacenamiento.
-
-## Requisitos
-
-- Servidor web con soporte PHP.
 - PHP 7.4 o superior.
-- Extensiones PHP ZipArchive y DOM.
-- Composer.
-- Permisos de lectura y escritura en el directorio de datos.
+- PhpSpreadsheet y Composer.
+- Excel como formato de datos para la instalación privada.
 
-## Instalación
+## Instalación privada
 
-1. Descargar o clonar el repositorio.
-2. Copiar los archivos al directorio web del servidor.
-3. Instalar las dependencias PHP mediante Composer:
+Para usar la aplicación con PHP en un servidor propio, como Synology:
 
-   ```bash
-   composer install
-   ```
+1. Descarga o clona el repositorio en el servidor web.
+2. Instala las dependencias con `composer install`.
+3. Activa las extensiones PHP `ZipArchive` y `DOM`.
+4. Prepara `datos/finanzas_2026.xlsx` con tus propios datos y configura los permisos necesarios para el usuario de Web Station.
+5. Abre la aplicación desde la dirección de tu servidor.
 
-4. Preparar el directorio de datos y configurar el archivo Excel correspondiente.
-5. Configurar los permisos de lectura y escritura para el usuario del servidor web.
-6. Acceder a la aplicación desde el navegador. Esta instalación requiere PHP; GitHub Pages solo sirve la demo estática.
+La importación de nóminas PDF necesita además que el servidor permita ejecutar `pdftotext`.
 
-## Privacidad y seguridad
+## Seguridad y privacidad
 
-Esta aplicación está diseñada para gestionar información financiera personal.
-
-- No se incluyen extractos bancarios ni datos financieros personales en el repositorio.
-- Cada usuario debe utilizar sus propios archivos de datos.
-- Se recomienda mantener los datos fuera del directorio público cuando la arquitectura de la aplicación lo permita.
-- Se recomienda realizar copias de seguridad periódicas.
-- No se deben publicar credenciales ni información personal.
-- La API todavía no implementa autenticación ni protección CSRF propias. No expongas una instalación con datos reales a Internet hasta proteger todas sus rutas y completar la revisión de seguridad.
+- No se incluyen extractos, nóminas ni libros Excel personales en este repositorio.
+- La demo pública utiliza datos sintéticos; sus cambios permanecen en el navegador de cada visitante.
+- La API PHP no implementa autenticación ni protección CSRF propias. Mantén la instalación con datos reales detrás de una capa de acceso privada —por ejemplo, VPN o control de acceso del servidor— y no la expongas directamente a Internet.
+- Protege también los directorios de datos, documentos y copias de seguridad frente al acceso web directo.
 
 ## Licencia
 
-Este proyecto se distribuye bajo licencia MIT.
-
-Consulta el archivo LICENSE para conocer las condiciones de uso y distribución.
+Este proyecto se distribuye bajo licencia MIT. Consulta el archivo [LICENSE](LICENSE).
