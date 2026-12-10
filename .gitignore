@@ -1,0 +1,31 @@
+# Información financiera y personal
+/datos/
+/documentos/
+
+# Dependencias
+/vendor/
+
+# Configuración privada
+.env
+.env.*
+!.env.example
+
+# Copias de seguridad
+*.bak
+*.backup
+*.sql
+*.sqlite
+*.sqlite3
+*.db
+backups/
+
+# Archivos temporales
+*.log
+.DS_Store
+Thumbs.db
+
+# Archivos financieros
+*.xlsx
+*.xls
+*.csv
+*.pdf

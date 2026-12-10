@@ -1,0 +1,2722 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cuadro de Mando Personal</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- SheetJS (xlsx.full.min.js) for native Excel reading/writing -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body { font-family: 'Inter', system-ui, -apple-system, sans-serif; background-color: #f8fafc; }
+        .tab-btn { border-bottom: 3px solid transparent; color: #64748b; font-weight: 500; }
+        .tab-active { border-bottom: 3px solid #0f766e !important; color: #0f766e !important; font-weight: 700 !important; }
+        .card-shadow { box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03); }
+        .sort-header { cursor: pointer; user-select: none; }
+        .sort-header:hover { background-color: #f1f5f9; }
+        .movement-row:hover { background-color: #f8fafc; }
+        .movement-editing { background-color: #f0fdfa !important; }
+        .movement-sticky-head th { position: sticky; top: 0; z-index: 5; }
+    </style>
+</head>
+<body class="text-slate-800 min-h-screen flex flex-col">
+
+    <!-- Header Navigation -->
+    <header class="bg-slate-900 text-white shadow-md sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row justify-between items-center h-auto sm:h-16 py-3 sm:py-0 gap-3">
+            <div class="flex items-center space-x-3">
+                <div class="p-2 bg-emerald-600 rounded-lg">
+                    <i class="fa-solid fa-coins text-white text-xl"></i>
+                </div>
+                <div>
+                    <h1 class="font-bold text-lg leading-none">Cuadro de Mando Personal</h1>
+                    <p class="text-xs text-slate-400">Gestión personal</p>
+                </div>
+            </div>
+
+            <!-- Controls: Year Selector & Direct Excel Sync -->
+            <div class="flex items-center space-x-2">
+                <!-- Year Selector Dropdown -->
+                <div class="flex items-center gap-1 bg-slate-800 px-2.5 py-1.5 rounded-lg border border-slate-700">
+                    <i class="fa-solid fa-calendar text-emerald-400 text-xs"></i>
+                    <select id="globalYearSelector" onchange="changeSelectedYear(this.value)" class="bg-slate-900 text-emerald-300 text-xs font-bold focus:outline-none cursor-pointer">
+                        <!-- Dynamic Years -->
+                    </select>
+                </div>
+
+                <!-- Import movement files -->
+                <button id="importMovementsHeaderButton" onclick="openImportModal()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 shadow-sm" title="Importar movimientos desde Openbank o Kutxabank">
+                    <i class="fa-solid fa-file-import"></i> Importar movimientos
+                </button>
+
+                <!-- Open Direct Excel File -->
+                <button id="linkExcelHeaderButton" onclick="openDirectExcelFile()" class="bg-emerald-700 hover:bg-emerald-800 text-white px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 shadow-sm" title="Vincular archivo finanzas_2026.xlsx del ordenador">
+                    <i class="fa-solid fa-folder-open"></i> Vincular Excel Local
+                </button>
+
+                <!-- Save Indicator -->
+                <span id="autoSaveIndicator" class="hidden text-xs bg-emerald-900/80 text-emerald-300 border border-emerald-600/50 px-2.5 py-1 rounded-lg font-semibold flex items-center gap-1.5">
+                    <i class="fa-solid fa-sync text-[10px]"></i> Auto-Guardado Activo
+                </span>
+
+                <!-- Export Backup Excel -->
+                <button onclick="exportExcelBackup()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-700 transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-file-export text-emerald-400"></i> Descargar Excel
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <div id="demoModeBanner" class="hidden bg-amber-50 border-b border-amber-200 text-amber-950">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-sm">
+            <p><strong>Demo pública:</strong> los datos son ficticios. Los cambios se guardan solo en este navegador; no se envían a ningún servidor.</p>
+            <button type="button" onclick="resetDemoData()" class="shrink-0 rounded-lg border border-amber-300 bg-white px-3 py-1.5 font-semibold hover:bg-amber-100">Restablecer demo</button>
+        </div>
+    </div>
+
+    <!-- Modal: Importar movimientos -->
+    <div id="movementImportModal" class="hidden fixed inset-0 z-[100] bg-slate-900/60 flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+            <div class="p-5 border-b border-slate-200 flex items-center justify-between">
+                <div>
+                    <h3 class="text-lg font-bold text-slate-800 flex items-center gap-2"><i class="fa-solid fa-file-import text-indigo-600"></i> Importar movimientos</h3>
+                    <p class="text-xs text-slate-500 mt-1">Carga un Excel exportado desde Openbank o Kutxabank.</p>
+                </div>
+                <button onclick="closeImportModal()" class="text-slate-400 hover:text-slate-700 p-2"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="p-5 space-y-4">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Banco</label>
+                        <select id="importBank" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            <option value="Openbank">Openbank</option>
+                            <option value="Kutxabank">Kutxabank</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Cuenta <span class="font-normal text-slate-400">(opcional)</span></label>
+                        <input id="importAccount" type="text" placeholder="Ej. Cuenta corriente" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Archivo Excel</label>
+                    <input id="movementImportFile" type="file" accept=".xlsx,.xls,.csv" onchange="previewMovementImport(this.files[0])" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-slate-50">
+                </div>
+                <div id="movementImportStatus" class="hidden rounded-lg p-3 text-xs"></div>
+                <div id="movementImportPreview" class="hidden border border-slate-200 rounded-lg overflow-hidden"></div>
+            </div>
+            <div class="p-4 border-t border-slate-200 bg-slate-50 flex justify-end gap-2">
+                <button onclick="removeDuplicateMovements()" class="mr-auto px-3 py-2 rounded-lg border border-rose-200 text-xs font-semibold text-rose-700 hover:bg-rose-50" title="Elimina duplicados ya existentes en la hoja Movimientos, conservando el primer registro de cada movimiento">
+                    <i class="fa-solid fa-broom mr-1"></i> Limpiar duplicados existentes
+                </button>
+                <button onclick="closeImportModal()" class="px-4 py-2 rounded-lg border border-slate-300 text-sm text-slate-700 hover:bg-white">Cancelar</button>
+                <button id="movementImportButton" onclick="importMovementFile()" disabled class="px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold disabled:opacity-40 disabled:cursor-not-allowed hover:bg-indigo-700">
+                    <i class="fa-solid fa-cloud-arrow-up mr-1"></i> Importar
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Container -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-grow w-full">
+
+        <!-- Banner for Direct Excel Link Status -->
+        <div id="fileStatusBanner" class="hidden mb-4 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs flex justify-between items-center">
+            <span class="flex items-center gap-2">
+                <i class="fa-solid fa-file-excel text-emerald-600 text-sm"></i>
+                <span>Sincronización automática activada con el archivo: <strong id="linkedFileName">finanzas_2026.xlsx</strong></span>
+            </span>
+            <span class="text-[11px] text-emerald-700 italic font-semibold">Cualquier nuevo registro o cambio se guarda automáticamente en tu archivo local.</span>
+        </div>
+
+        <!-- Navigation Tabs -->
+        <div class="flex border-b border-slate-200 mb-6 bg-white rounded-t-xl px-4 pt-2 card-shadow">
+            <button onclick="switchTab('dashboard')" id="tab-dashboard" class="tab-btn tab-active py-3 px-6 text-sm flex items-center gap-2 transition">
+                <i class="fa-solid fa-table-cells-large"></i> Cuadro de Mando
+            </button>
+            <button onclick="switchTab('balances')" id="tab-balances" class="tab-btn py-3 px-6 text-sm flex items-center gap-2 transition">
+                <i class="fa-solid fa-wallet"></i> Registro de Saldos
+            </button>
+            <button onclick="switchTab('expenses')" id="tab-expenses" class="tab-btn py-3 px-6 text-sm flex items-center gap-2 transition">
+                <i class="fa-solid fa-receipt"></i> Gestión de Gastos
+            </button>
+            <button onclick="switchTab('movements')" id="tab-movements" class="tab-btn py-3 px-6 text-sm flex items-center gap-2 transition">
+                <i class="fa-solid fa-clock-rotate-left"></i> Histórico de Movimientos
+            </button>
+            <button onclick="switchTab('laboral')" id="tab-laboral" class="tab-btn py-3 px-6 text-sm flex items-center gap-2 transition">
+                <i class="fa-solid fa-briefcase"></i> Laboral
+            </button>
+            <button onclick="switchTab('vehicle')" id="tab-vehicle" class="tab-btn py-3 px-6 text-sm flex items-center gap-2 transition">
+                <i class="fa-solid fa-car"></i> Vehículo
+            </button>
+        </div>
+
+        <!-- ================= TAB 1: DASHBOARD ================= -->
+        <div id="content-dashboard" class="space-y-6">
+            <!-- KPI Cards Grid -->
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
+                <div class="bg-white p-4 rounded-xl border border-slate-200 card-shadow">
+                    <div class="flex justify-between items-center text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">
+                        <span>1. Cuenta Corriente</span>
+                        <i class="fa-solid fa-building-columns text-teal-600"></i>
+                    </div>
+                    <div class="text-xl font-bold text-slate-900" id="kpi-checking">0,00 €</div>
+                    <div class="text-xs text-slate-500 mt-1">Liquidez inmediata</div>
+                </div>
+                <div class="bg-white p-4 rounded-xl border border-slate-200 card-shadow">
+                    <div class="flex justify-between items-center text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">
+                        <span>2. Plan de Ahorro</span>
+                        <i class="fa-solid fa-piggy-bank text-blue-600"></i>
+                    </div>
+                    <div class="text-xl font-bold text-slate-900" id="kpi-savings">0,00 €</div>
+                    <div class="text-xs text-slate-500 mt-1">Reserva de capital</div>
+                </div>
+                <div class="bg-white p-4 rounded-xl border border-slate-200 card-shadow">
+                    <div class="flex justify-between items-center text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">
+                        <span>3. Plan de Pensiones</span>
+                        <i class="fa-solid fa-shield-halved text-purple-600"></i>
+                    </div>
+                    <div class="text-xl font-bold text-slate-900" id="kpi-pension">0,00 €</div>
+                    <div class="text-xs text-slate-500 mt-1">Largo plazo</div>
+                </div>
+                <div class="bg-white p-4 rounded-xl border border-slate-200 card-shadow">
+                    <div class="flex justify-between items-center text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">
+                        <span>4. Fondo de Inversión</span>
+                        <i class="fa-solid fa-chart-pie text-amber-600"></i>
+                    </div>
+                    <div class="text-xl font-bold text-slate-900" id="kpi-investment">0,00 €</div>
+                    <div class="text-xs text-slate-500 mt-1">Mercado / Renta variable</div>
+                </div>
+                <div class="bg-slate-900 text-white p-4 rounded-xl card-shadow">
+                    <div class="flex justify-between items-center text-xs font-semibold text-teal-400 uppercase tracking-wider mb-2">
+                        <span>Patrimonio Total</span>
+                        <i class="fa-solid fa-sack-dollar text-teal-400"></i>
+                    </div>
+                    <div class="text-2xl font-black text-white" id="kpi-total">0,00 €</div>
+                    <div class="text-xs text-slate-400 mt-1" id="kpi-date-label">Última actualización</div>
+                </div>
+            </div>
+
+            <!-- Charts Section -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <div class="lg:col-span-2 bg-white p-5 rounded-xl border border-slate-200 card-shadow">
+                    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 mb-4">
+                        <h3 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                            <i class="fa-solid fa-chart-line text-teal-600"></i> Evolución Patrimonio (<span class="displayYearLabel">2026</span>)
+                        </h3>
+                        <span class="text-xs text-slate-500">Haz clic en la leyenda para mostrar/ocultar activos</span>
+                    </div>
+                    <div class="h-72">
+                        <canvas id="evolutionChart"></canvas>
+                    </div>
+                </div>
+
+                <div class="bg-white p-5 rounded-xl border border-slate-200 card-shadow">
+                    <h3 class="text-base font-bold text-slate-800 mb-4 flex items-center gap-2">
+                        <i class="fa-solid fa-chart-pie text-teal-600"></i> Distribución de Activos
+                    </h3>
+                    <div class="h-72 flex items-center justify-center">
+                        <canvas id="allocationChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Monthly Balance Widget -->
+            <div class="bg-white p-5 rounded-xl border border-slate-200 card-shadow">
+                <h3 class="text-base font-bold text-slate-800 mb-4 flex items-center gap-2">
+                    <i class="fa-solid fa-calendar-check text-teal-600"></i> Rentabilidad Acumulada Anual YTD (<span id="displayRatesLabel">Aportaciones: 70€/m Pens. y 32€/m Inv.</span>) (<span class="displayYearLabel">2026</span>)
+                </h3>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-sm border-collapse">
+                        <thead>
+                            <tr class="bg-slate-100 text-slate-600 text-xs uppercase border-b border-slate-200">
+                                <th class="py-2.5 px-3">Mes</th>
+                                <th class="py-2.5 px-3 text-center">Última Fecha</th>
+                                <th class="py-2.5 px-3 text-right">Saldo P. Pensiones</th>
+                                <th class="py-2.5 px-3 text-right">Balance P. Pensiones</th>
+                                <th class="py-2.5 px-3 text-right">Saldo F. Inversión</th>
+                                <th class="py-2.5 px-3 text-right">Balance F. Inversión</th>
+                            </tr>
+                        </thead>
+                        <tbody id="monthlyBalanceBody" class="divide-y divide-slate-100 text-xs">
+                            <!-- Dynamic Rows -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Expense Breakdown Widget -->
+            <div class="bg-white p-5 rounded-xl border border-slate-200 card-shadow">
+                <h3 class="text-base font-bold text-slate-800 mb-4 flex items-center gap-2">
+                    <i class="fa-solid fa-calculator text-teal-600"></i> Resumen de Gastos (<span class="displayYearLabel">2026</span>)
+                </h3>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-center">
+                    <button type="button" onclick="toggleDashboardSubscriptionView()" class="w-full text-left p-4 rounded-lg bg-slate-50 border border-slate-100 hover:bg-slate-100 transition focus:outline-none focus:ring-2 focus:ring-teal-500" title="Pulsar para cambiar entre importe mensual y anual">
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="text-xs text-slate-500 font-medium">Suscripciones</div>
+                            <i id="dash-subscription-toggle-icon" class="fa-solid fa-arrows-rotate text-slate-400 text-xs"></i>
+                        </div>
+                        <div class="text-xl font-bold text-slate-800 mt-1" id="dash-subscription-amount">0,00 €/mes</div>
+                        <div class="text-[11px] text-slate-500 mt-1" id="dash-subscription-period">Pulsar para ver importe anual</div>
+                    </button>
+                    <div class="p-4 rounded-lg bg-amber-50 border border-amber-100">
+                        <div class="text-xs text-amber-700 font-medium">Gastos Imprevistos / Puntuales</div>
+                        <div class="text-xl font-bold text-amber-900 mt-1" id="dash-expense-unforeseen">0,00 €</div>
+                    </div>
+                    <div class="p-4 rounded-lg bg-rose-50 border border-rose-100">
+                        <div class="text-xs text-rose-700 font-medium">Bizums enviados</div>
+                        <div class="text-xl font-bold text-rose-900 mt-1" id="dash-bizum-sent">0,00 €</div>
+                        <div class="text-[11px] text-rose-600 mt-1" id="dash-bizum-sent-count">0 operaciones</div>
+                    </div>
+                    <div class="p-4 rounded-lg bg-emerald-50 border border-emerald-100">
+                        <div class="text-xs text-emerald-700 font-medium">Bizums recibidos</div>
+                        <div class="text-xl font-bold text-emerald-900 mt-1" id="dash-bizum-received">0,00 €</div>
+                        <div class="text-[11px] text-emerald-600 mt-1" id="dash-bizum-received-count">0 operaciones</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ================= TAB 2: BALANCES ================= -->
+        <div id="content-balances" class="hidden space-y-6">
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <!-- Left Sidebar: Forms -->
+                <div class="space-y-6">
+                    <!-- Add Balance Form -->
+                    <div class="bg-white p-5 rounded-xl border border-slate-200 card-shadow h-fit">
+                        <h3 class="text-base font-bold text-slate-800 mb-4 flex items-center gap-2">
+                            <i class="fa-solid fa-plus-circle text-teal-600"></i> Añadir Registro Diario
+                        </h3>
+                        <form id="balanceForm" onsubmit="addBalance(event)" class="space-y-4">
+                            <div>
+                                <label class="block text-xs font-medium text-slate-600 mb-1">Fecha</label>
+                                <input type="date" id="balDate" required class="w-full text-sm border border-slate-300 rounded-lg p-2.5 focus:ring-2 focus:ring-teal-500 focus:outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-slate-600 mb-1">1. Cuenta Corriente (€)</label>
+                                <input type="number" step="0.01" id="balChecking" placeholder="0.00" required class="w-full text-sm border border-slate-300 rounded-lg p-2.5 focus:ring-2 focus:ring-teal-500 focus:outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-slate-600 mb-1">2. Plan de Ahorro (€) <span class="text-[10px] text-teal-600 font-semibold">(Autorellenado)</span></label>
+                                <input type="number" step="0.01" id="balSavings" placeholder="0.00" required class="w-full text-sm border border-slate-300 bg-teal-50/30 rounded-lg p-2.5 focus:ring-2 focus:ring-teal-500 focus:outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-slate-600 mb-1">3. Plan de Pensiones (€)</label>
+                                <input type="number" step="0.01" id="balPension" placeholder="0.00" required class="w-full text-sm border border-slate-300 rounded-lg p-2.5 focus:ring-2 focus:ring-teal-500 focus:outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-slate-600 mb-1">4. Fondo de Inversión (€)</label>
+                                <input type="number" step="0.01" id="balInvestment" placeholder="0.00" required class="w-full text-sm border border-slate-300 rounded-lg p-2.5 focus:ring-2 focus:ring-teal-500 focus:outline-none">
+                            </div>
+                            <button type="submit" class="w-full bg-teal-600 hover:bg-teal-700 text-white font-medium text-sm py-2.5 rounded-lg transition card-shadow">
+                                Guardar Registro y Auto-guardar
+                            </button>
+                        </form>
+                    </div>
+
+                    <!-- Configuración de Cuotas Mensuales -->
+                    <div class="bg-white p-5 rounded-xl border border-slate-200 card-shadow h-fit">
+                        <h3 class="text-base font-bold text-slate-800 mb-3 flex items-center gap-2">
+                            <i class="fa-solid fa-sliders text-teal-600"></i> Cuotas Mensuales Periódicas
+                        </h3>
+                        <p class="text-xs text-slate-500 mb-4">Ajusta los importes de tus aportaciones automáticas para la rentabilidad YTD.</p>
+                        <form id="contributionRatesForm" onsubmit="updateContributionRates(event)" class="space-y-3">
+                            <div>
+                                <label class="block text-xs font-medium text-slate-600 mb-1">Plan de Pensiones (€/mes)</label>
+                                <input type="number" step="0.01" id="cfgPenMonthly" required class="w-full text-sm border border-slate-300 rounded-lg p-2.5 focus:ring-2 focus:ring-teal-500 focus:outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-slate-600 mb-1">Fondo de Inversión (€/mes)</label>
+                                <input type="number" step="0.01" id="cfgInvMonthly" required class="w-full text-sm border border-slate-300 rounded-lg p-2.5 focus:ring-2 focus:ring-teal-500 focus:outline-none">
+                            </div>
+                            <button type="submit" class="w-full bg-slate-800 hover:bg-slate-700 text-white font-medium text-xs py-2 rounded-lg transition">
+                                <i class="fa-solid fa-floppy-disk mr-1"></i> Guardar Cuotas Mensuales
+                            </button>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- Right Area: Tables & Forms -->
+                <div class="lg:col-span-2 space-y-6">
+                    <!-- Balances Table -->
+                    <div class="bg-white p-5 rounded-xl border border-slate-200 card-shadow overflow-x-auto">
+                        <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 mb-4">
+                            <h3 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                                <i class="fa-solid fa-list text-teal-600"></i> Historial de Saldos por Meses (<span class="displayYearLabel">2026</span>)
+                            </h3>
+                            <div class="flex items-center gap-2">
+                                <button onclick="toggleAllMonthGroups(false)" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-2.5 py-1 rounded-lg font-medium border border-slate-300 transition flex items-center gap-1" title="Plegar todos los meses">
+                                    <i class="fa-solid fa-compress text-slate-500"></i> Comprimir Todo
+                                </button>
+                                <button onclick="toggleAllMonthGroups(true)" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-2.5 py-1 rounded-lg font-medium border border-slate-300 transition flex items-center gap-1" title="Desplegar todos los meses">
+                                    <i class="fa-solid fa-expand text-slate-500"></i> Descomprimir Todo
+                                </button>
+                            </div>
+                        </div>
+                        <table class="w-full text-left text-sm border-collapse">
+                            <thead>
+                                <tr class="bg-slate-100 text-slate-600 text-xs uppercase border-b border-slate-200">
+                                    <th class="py-2.5 px-3">Fecha</th>
+                                    <th class="py-2.5 px-3 text-right">C. Corriente</th>
+                                    <th class="py-2.5 px-3 text-right">P. Ahorro</th>
+                                    <th class="py-2.5 px-3 text-right">P. Pensiones</th>
+                                    <th class="py-2.5 px-3 text-right">F. Inversión</th>
+                                    <th class="py-2.5 px-3 text-right">Total</th>
+                                    <th class="py-2.5 px-3 text-center">Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody id="balancesTableBody" class="divide-y divide-slate-100 text-xs">
+                                <!-- Dynamic Rows -->
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- Aportaciones Extraordinarias / Puntuales -->
+                    <div class="bg-white p-5 rounded-xl border border-slate-200 card-shadow space-y-4">
+                        <div class="flex justify-between items-center">
+                            <h3 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                                <i class="fa-solid fa-hand-holding-dollar text-teal-600"></i> Aportaciones Extraordinarias / Puntuales (<span class="displayYearLabel">2026</span>)
+                            </h3>
+                            <span class="text-xs text-slate-500">Inyecciones de capital puntual no periódicas</span>
+                        </div>
+
+                        <!-- Add Extra Form -->
+                        <form id="extraForm" onsubmit="addExtraContribution(event)" class="grid grid-cols-1 sm:grid-cols-5 gap-2 items-end bg-slate-50 p-3 rounded-lg border border-slate-200">
+                            <div>
+                                <label class="block text-[11px] font-medium text-slate-600 mb-1">Fecha</label>
+                                <input type="date" id="extraDate" required class="w-full text-xs border border-slate-300 rounded-md p-2 focus:ring-1 focus:ring-teal-500 focus:outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-medium text-slate-600 mb-1">Destino</label>
+                                <select id="extraType" required class="w-full text-xs border border-slate-300 rounded-md p-2 focus:ring-1 focus:ring-teal-500 focus:outline-none">
+                                    <option value="Pensiones">Plan de Pensiones</option>
+                                    <option value="Inversión">Fondo de Inversión</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-medium text-slate-600 mb-1">Importe (€)</label>
+                                <input type="number" step="0.01" id="extraAmount" placeholder="0.00" required class="w-full text-xs border border-slate-300 rounded-md p-2 focus:ring-1 focus:ring-teal-500 focus:outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-medium text-slate-600 mb-1">Nota / Concepto</label>
+                                <input type="text" id="extraNote" placeholder="Ej. Bonus, Extra..." class="w-full text-xs border border-slate-300 rounded-md p-2 focus:ring-1 focus:ring-teal-500 focus:outline-none">
+                            </div>
+                            <button type="submit" class="w-full bg-teal-600 hover:bg-teal-700 text-white font-semibold text-xs py-2 rounded-md transition shadow-sm">
+                                + Añadir Extra
+                            </button>
+                        </form>
+
+                        <!-- Extra Table -->
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left text-sm border-collapse">
+                                <thead>
+                                    <tr class="bg-slate-100 text-slate-600 text-xs uppercase border-b border-slate-200">
+                                        <th class="py-2 px-3">Fecha</th>
+                                        <th class="py-2 px-3">Destino</th>
+                                        <th class="py-2 px-3 text-right">Importe</th>
+                                        <th class="py-2 px-3">Nota / Detalle</th>
+                                        <th class="py-2 px-3 text-center">Acciones</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="extraTableBody" class="divide-y divide-slate-100 text-xs">
+                                    <!-- Dynamic Rows -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ================= TAB 3: EXPENSES ================= -->
+        <div id="content-expenses" class="hidden space-y-6">
+            <!-- Registro de gasto: comprimido por defecto -->
+            <div class="bg-white rounded-xl border border-slate-200 card-shadow overflow-hidden">
+                <div class="flex items-center justify-between gap-3 px-5 py-4 bg-slate-50 border-b border-slate-200">
+                    <div>
+                        <h3 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                            <i class="fa-solid fa-plus-circle text-teal-600"></i> Registrar Gasto
+                        </h3>
+                        <p class="text-xs text-slate-500 mt-0.5">Añade un gasto manual al registro.</p>
+                    </div>
+                    <button type="button" id="toggleExpenseFormBtn" onclick="toggleExpenseForm()" class="shrink-0 inline-flex items-center gap-2 bg-teal-600 hover:bg-teal-700 text-white font-semibold text-sm px-4 py-2 rounded-lg transition card-shadow">
+                        <i id="toggleExpenseFormIcon" class="fa-solid fa-chevron-down text-xs"></i>
+                        <span id="toggleExpenseFormText">Añadir gasto</span>
+                    </button>
+                </div>
+                <div id="expenseFormContainer" class="hidden px-5 py-5">
+                    <form id="expenseForm" onsubmit="addExpense(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">Fecha</label>
+                            <input type="date" id="expDate" required class="w-full text-sm border border-slate-300 rounded-lg p-2.5 focus:ring-2 focus:ring-teal-500 focus:outline-none">
+                        </div>
+                        <div class="sm:col-span-2 lg:col-span-2">
+                            <label class="block text-xs font-medium text-slate-600 mb-1">Concepto / Descripción</label>
+                            <input type="text" id="expConcept" placeholder="Ej. Revisión coche, Alquiler..." required class="w-full text-sm border border-slate-300 rounded-lg p-2.5 focus:ring-2 focus:ring-teal-500 focus:outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">Importe (€)</label>
+                            <input type="number" step="0.01" id="expAmount" placeholder="0.00" required class="w-full text-sm border border-slate-300 rounded-lg p-2.5 focus:ring-2 focus:ring-teal-500 focus:outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">Tipo de Gasto</label>
+                            <select id="expType" required class="w-full text-sm border border-slate-300 rounded-lg p-2.5 focus:ring-2 focus:ring-teal-500 focus:outline-none">
+                                <option value="Recurrente">Recurrente / Fijo</option>
+                                <option value="Imprevisto">Imprevisto / Puntual</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">Categoría</label>
+                            <select id="expCategory" required class="w-full text-sm border border-slate-300 rounded-lg p-2.5 focus:ring-2 focus:ring-teal-500 focus:outline-none">
+                                <option value="Vivienda">Vivienda</option>
+                                <option value="Vehículo">Vehículo</option>
+                                <option value="Suministros">Suministros</option>
+                                <option value="Alimentación">Alimentación</option>
+                                <option value="Ocio">Ocio / Suscripciones</option>
+                                <option value="Salud">Salud</option>
+                                <option value="Otros">Otros</option>
+                            </select>
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label class="block text-xs font-medium text-slate-600 mb-1">Observaciones</label>
+                            <textarea id="expObservations" rows="2" placeholder="Opcional" class="w-full text-sm border border-slate-300 rounded-lg p-2.5 focus:ring-2 focus:ring-teal-500 focus:outline-none"></textarea>
+                        </div>
+                        <div class="flex items-end">
+                            <button type="submit" class="w-full bg-teal-600 hover:bg-teal-700 text-white font-medium text-sm py-2.5 rounded-lg transition card-shadow">
+                                Guardar gasto
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <!-- Historial de gastos independiente del formulario -->
+            <div class="bg-white p-5 rounded-xl border border-slate-200 card-shadow overflow-x-auto">
+                <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 mb-4">
+                    <h3 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                        <i class="fa-solid fa-receipt text-teal-600"></i> Historial de Gastos (<span class="displayYearLabel">2026</span>)
+                    </h3>
+                    <div class="flex flex-wrap items-center gap-2 text-xs">
+                        <div class="relative">
+                            <i class="fa-solid fa-magnifying-glass absolute left-2.5 top-2 text-slate-400"></i>
+                            <input type="text" id="expenseSearchInput" oninput="renderExpensesTable()" placeholder="Buscar concepto..." class="pl-8 pr-2 py-1 border border-slate-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-teal-500 text-xs w-36 sm:w-44 bg-slate-50">
+                        </div>
+                        <span class="text-slate-500 font-medium">Ordenar por:</span>
+                        <select id="sortExpensesBy" onchange="changeExpenseSort(this.value)" class="border border-slate-300 rounded-lg px-2.5 py-1 text-slate-700 focus:outline-none focus:ring-1 focus:ring-teal-500 bg-slate-50">
+                            <option value="date-desc">Fecha (Más reciente primero)</option>
+                            <option value="date-asc">Fecha (Más antigua primero)</option>
+                            <option value="amount-desc">Importe (Mayor a menor)</option>
+                            <option value="amount-asc">Importe (Menor a mayor)</option>
+                            <option value="type-asc">Tipo (Recurrente / Imprevisto)</option>
+                            <option value="category-asc">Categoría (A-Z)</option>
+                        </select>
+                    </div>
+                </div>
+                <table class="w-full text-left text-sm border-collapse">
+                    <thead>
+                        <tr class="bg-slate-100 text-slate-600 text-xs uppercase border-b border-slate-200">
+                            <th onclick="toggleSortHeader('date')" class="py-2.5 px-3 sort-header transition">Fecha <i id="sortIcon-date" class="fa-solid fa-sort ml-1 text-slate-400"></i></th>
+                            <th class="py-2.5 px-3">Concepto</th>
+                            <th onclick="toggleSortHeader('amount')" class="py-2.5 px-3 text-right sort-header transition">Importe <i id="sortIcon-amount" class="fa-solid fa-sort ml-1 text-slate-400"></i></th>
+                            <th onclick="toggleSortHeader('type')" class="py-2.5 px-3 text-center sort-header transition">Tipo <i id="sortIcon-type" class="fa-solid fa-sort ml-1 text-slate-400"></i></th>
+                            <th onclick="toggleSortHeader('category')" class="py-2.5 px-3 text-center sort-header transition">Categoría <i id="sortIcon-category" class="fa-solid fa-sort ml-1 text-slate-400"></i></th>
+                            <th class="py-2.5 px-3">Observaciones</th>
+                            <th class="py-2.5 px-3 text-center">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody id="expensesTableBody" class="divide-y divide-slate-100 text-xs"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- ================= BIZUMS Y SUSCRIPCIONES ================= -->
+        <div id="expenses-extra-sections" class="hidden space-y-6 pt-2">
+            <!-- Pequeña introducción para separar visualmente Bizums del historial de gastos -->
+            <div class="flex items-center gap-3 px-1 pt-1 pb-0">
+                <div class="h-px flex-1 bg-violet-100"></div>
+                <div class="text-[11px] font-semibold uppercase tracking-wider text-violet-500 flex items-center gap-2">
+                    <i class="fa-solid fa-mobile-screen-button"></i> Movimientos Bizum
+                </div>
+                <div class="h-px flex-1 bg-violet-100"></div>
+            </div>
+
+            <!-- Bloque Bizums destacado y separado visualmente -->
+            <section class="bg-white rounded-xl border border-violet-200 card-shadow overflow-hidden">
+                <div class="px-5 py-4 bg-violet-50 border-b border-violet-100">
+                    <div class="flex flex-col sm:flex-row justify-between sm:items-center gap-3">
+                        <div>
+                            <h3 class="text-base font-bold text-slate-800 flex items-center gap-2"><i class="fa-solid fa-mobile-screen-button text-violet-600"></i> Bizums</h3>
+                            <p class="text-xs text-slate-500 mt-0.5">Movimientos Bizum del año seleccionado, agrupados por mes.</p>
+                        </div>
+                        <div class="flex gap-4 text-right">
+                            <div><div class="text-[10px] uppercase font-semibold text-rose-600">Enviados</div><div id="bizumSentAmount" class="text-lg font-bold text-rose-700">0,00 €</div><div id="bizumSentCount" class="text-[11px] text-slate-500">0 operaciones</div></div>
+                            <div><div class="text-[10px] uppercase font-semibold text-emerald-600">Recibidos</div><div id="bizumReceivedAmount" class="text-lg font-bold text-emerald-700">0,00 €</div><div id="bizumReceivedCount" class="text-[11px] text-slate-500">0 operaciones</div></div>
+                        </div>
+                    </div>
+                    <div class="text-[11px] text-slate-400 mt-2">Año: <span id="bizumYearLabel"></span></div>
+                </div>
+                <div id="bizumMonthlyEvolution" class="px-5 pt-3"></div>
+                <div id="bizumMonthlyGroups" class="px-5 pb-5 space-y-2"></div>
+            </section>
+
+            <!-- Suscripciones -->
+            <section class="bg-white p-5 rounded-xl border border-slate-200 card-shadow">
+                <div class="flex justify-between items-center mb-4">
+                    <h3 class="text-base font-bold text-slate-800"><i class="fa-solid fa-repeat text-teal-600 mr-2"></i>Suscripciones</h3>
+                    <span class="text-xs text-slate-500">Gestión manual</span>
+                </div>
+                <form id="subscriptionForm" onsubmit="addSubscription(event)" class="grid grid-cols-1 md:grid-cols-6 gap-3 mb-4">
+                    <input id="subName" required placeholder="Suscripción" class="text-sm border border-slate-300 rounded-lg p-2.5">
+                    <input id="subAmount" required type="number" step="0.01" min="0" placeholder="Importe €" class="text-sm border border-slate-300 rounded-lg p-2.5">
+                    <select id="subFrequency" class="text-sm border border-slate-300 rounded-lg p-2.5"><option>Mensual</option><option>Anual</option><option>Semanal</option><option>Trimestral</option></select>
+                    <input id="subNextPayment" type="date" class="text-sm border border-slate-300 rounded-lg p-2.5">
+                    <input id="subObservations" placeholder="Observaciones" class="text-sm border border-slate-300 rounded-lg p-2.5">
+                    <button class="bg-teal-600 hover:bg-teal-700 text-white rounded-lg px-3 py-2 text-sm font-semibold">Añadir</button>
+                </form>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-sm">
+                        <thead><tr class="bg-slate-100 text-slate-600 text-xs uppercase"><th class="py-2 px-3">Suscripción</th><th class="py-2 px-3 text-right">Importe</th><th class="py-2 px-3">Periodicidad</th><th class="py-2 px-3">Próximo pago</th><th class="py-2 px-3 text-center">Activa</th><th class="py-2 px-3">Observaciones</th><th class="py-2 px-3 text-center">Acciones</th></tr></thead>
+                        <tbody id="subscriptionsTableBody" class="divide-y divide-slate-100 text-xs"></tbody>
+                    </table>
+                </div>
+            </section>
+        </div>
+
+        <!-- ================= TAB 4: MOVEMENTS ================= -->
+        <div id="content-movements" class="hidden space-y-6">
+            <div class="bg-white p-5 rounded-xl border border-slate-200 card-shadow">
+                <div class="flex flex-col xl:flex-row justify-between items-start xl:items-center gap-3 mb-4">
+                    <div>
+                        <h3 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                            <i class="fa-solid fa-clock-rotate-left text-teal-600"></i> Histórico de Movimientos
+                        </h3>
+                        <p class="text-xs text-slate-500 mt-1">Movimientos importados desde Openbank y Kutxabank. Puedes ordenar, buscar y modificar categoría, subcategoría y observaciones.</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2 text-xs w-full xl:w-auto">
+                        <div class="relative">
+                            <i class="fa-solid fa-magnifying-glass absolute left-2.5 top-2 text-slate-400"></i>
+                            <input type="text" id="movementSearchInput" oninput="renderMovementsTable()" placeholder="Buscar concepto, banco, categoría..." class="pl-8 pr-2 py-1.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-teal-500 text-xs w-64 bg-slate-50">
+                        </div>
+                        <select id="movementBankFilter" onchange="renderMovementsTable()" class="border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-700 focus:outline-none focus:ring-1 focus:ring-teal-500 bg-slate-50">
+                            <option value="">Todos los bancos</option>
+                        </select>
+                        <select id="movementTypeFilter" onchange="renderMovementsTable()" class="border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-700 focus:outline-none focus:ring-1 focus:ring-teal-500 bg-slate-50">
+                            <option value="">Todos los tipos</option>
+                        </select>
+                        <select id="movementPageSize" onchange="state.movementPage=1; renderMovementsTable()" class="border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-700 focus:outline-none focus:ring-1 focus:ring-teal-500 bg-slate-50">
+                            <option value="25">25 / página</option>
+                            <option value="50" selected>50 / página</option>
+                            <option value="100">100 / página</option>
+                            <option value="250">250 / página</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-3 text-xs">
+                    <div id="movementSummary" class="text-slate-500">Cargando movimientos...</div>
+                    <button onclick="loadMovementsFromApi()" class="border border-slate-300 hover:bg-slate-50 text-slate-700 px-3 py-1.5 rounded-lg font-medium transition">
+                        <i class="fa-solid fa-rotate mr-1"></i> Actualizar
+                    </button>
+                </div>
+
+                <div class="overflow-x-auto border border-slate-200 rounded-lg">
+                    <table class="w-full text-left text-sm border-collapse min-w-[1115px] table-fixed">
+                        <colgroup>
+                            <col style="width:85px">
+                            <col style="width:85px">
+                            <col style="width:300px">
+                            <col style="width:100px">
+                            <col style="width:100px">
+                            <col style="width:150px">
+                            <col style="width:220px">
+                            <col style="width:75px">
+                        </colgroup>
+                        <thead class="movement-sticky-head">
+                            <tr class="bg-slate-100 text-slate-600 text-[11px] uppercase border-b border-slate-200">
+                                <th onclick="toggleMovementSort('Fecha')" class="py-2.5 px-3 sort-header whitespace-nowrap">Fecha <i id="movementSort-Fecha" class="fa-solid fa-sort ml-1 text-slate-400"></i></th>
+                                <th onclick="toggleMovementSort('Banco')" class="py-2.5 px-3 sort-header whitespace-nowrap">Banco <i id="movementSort-Banco" class="fa-solid fa-sort ml-1 text-slate-400"></i></th>
+                                <th onclick="toggleMovementSort('Concepto')" class="py-2.5 px-3 sort-header min-w-[360px]">Concepto <i id="movementSort-Concepto" class="fa-solid fa-sort ml-1 text-slate-400"></i></th>
+                                <th onclick="toggleMovementSort('Importe')" class="py-2.5 px-3 text-right sort-header whitespace-nowrap">Importe <i id="movementSort-Importe" class="fa-solid fa-sort ml-1 text-slate-400"></i></th>
+                                <th onclick="toggleMovementSort('Saldo')" class="py-2.5 px-3 text-right sort-header whitespace-nowrap">Saldo <i id="movementSort-Saldo" class="fa-solid fa-sort ml-1 text-slate-400"></i></th>
+                                <th onclick="toggleMovementSort('Categoría')" class="py-2.5 px-3 sort-header min-w-[180px]">Categoría <i id="movementSort-Categoría" class="fa-solid fa-sort ml-1 text-slate-400"></i></th>
+                                <th class="py-2.5 px-3 min-w-[260px]">Observaciones</th>
+                                <th class="py-2.5 px-3 text-center whitespace-nowrap">Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody id="movementsTableBody" class="divide-y divide-slate-100 text-xs"></tbody>
+                    </table>
+                </div>
+
+                <div class="flex flex-col sm:flex-row items-center justify-between gap-3 mt-4">
+                    <div id="movementPageInfo" class="text-xs text-slate-500"></div>
+                    <div class="flex items-center gap-1">
+                        <button onclick="changeMovementPage(-1)" class="border border-slate-300 hover:bg-slate-50 px-3 py-1.5 rounded-lg text-xs"><i class="fa-solid fa-chevron-left"></i></button>
+                        <span id="movementPageNumber" class="px-3 py-1.5 text-xs font-semibold text-slate-700"></span>
+                        <button onclick="changeMovementPage(1)" class="border border-slate-300 hover:bg-slate-50 px-3 py-1.5 rounded-lg text-xs"><i class="fa-solid fa-chevron-right"></i></button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    
+        <div id="content-laboral" class="hidden space-y-6">
+            <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+                <div><h2 class="text-xl font-bold text-slate-800 flex items-center gap-2"><i class="fa-solid fa-briefcase text-teal-600"></i> Gestión laboral</h2><p class="text-sm text-slate-500 mt-1">Nóminas, conceptos salariales y documentación asociada.</p></div>
+                <button id="payrollPdfImportButton" type="button" onclick="openLaboralPdfModal()" class="px-4 py-2.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-semibold text-sm"><i class="fa-solid fa-file-pdf mr-2"></i> Importar nómina PDF</button>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="bg-white p-4 rounded-xl border border-slate-200 card-shadow"><div class="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Última nómina</div><div id="laboral-last-period" class="text-xl font-bold text-slate-800">—</div><div id="laboral-last-net" class="text-xs text-slate-500 mt-1">Sin datos</div></div>
+                <div class="bg-white p-4 rounded-xl border border-slate-200 card-shadow"><div class="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Neto acumulado</div><div id="laboral-net-total" class="text-xl font-bold text-emerald-700">0,00 €</div><div class="text-xs text-slate-500 mt-1">Año seleccionado</div></div>
+                <div class="bg-white p-4 rounded-xl border border-slate-200 card-shadow"><div class="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Bruto acumulado</div><div id="laboral-gross-total" class="text-xl font-bold text-slate-800">0,00 €</div><div class="text-xs text-slate-500 mt-1">Año seleccionado</div></div>
+                <div class="bg-slate-900 text-white p-4 rounded-xl card-shadow"><div class="text-xs font-semibold text-teal-400 uppercase tracking-wider mb-2">Nóminas</div><div id="laboral-count" class="text-2xl font-black">0</div><div class="text-xs text-slate-400 mt-1">Registradas en el año</div></div>
+            </div>
+            <div class="bg-white p-5 rounded-xl border border-slate-200 card-shadow"><div class="mb-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"><div><h3 class="text-base font-bold text-slate-800 flex items-center gap-2"><i class="fa-solid fa-chart-column text-teal-600"></i> Evolución salarial</h3><p class="text-xs text-slate-500 mt-1">Consulta la evolución de un único indicador.</p></div><div class="flex gap-2"><select id="laboral-chart-type" onchange="renderLaboral()" class="border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white"><option value="Normal">Nóminas normales</option><option value="Complementaria">Complementarias</option><option value="Extra">Extras</option><option value="Todas">Todas</option></select><select id="laboral-chart-mode" onchange="renderLaboral(this.value)" class="border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white"><option value="net">Neto</option><option value="gross">Bruto</option></select></div></div><div class="h-72 relative"><canvas id="laboralChart"></canvas><div id="laboral-chart-empty" class="absolute inset-0 flex items-center justify-center text-sm text-slate-400">No hay nóminas registradas todavía.</div></div></div>
+            <div class="bg-white p-5 rounded-xl border border-slate-200 card-shadow"><div class="mb-4"><h3 class="text-base font-bold text-slate-800 flex items-center gap-2"><i class="fa-solid fa-file-invoice-dollar text-teal-600"></i> Histórico de nóminas</h3><p id="laboral-table-summary" class="text-xs text-slate-500 mt-1">0 nóminas registradas.</p></div><div class="overflow-x-auto"><table class="w-full text-left text-sm border-collapse min-w-[950px]"><thead><tr class="bg-slate-100 text-slate-600 text-xs uppercase border-b border-slate-200"><th class="py-2.5 px-3 sort-header" onclick="togglePayrollSort('Periodo')">Periodo <i id="payrollSort-Periodo" class="fa-solid fa-sort-down ml-1 text-teal-600"></i></th><th class="py-2.5 px-3">Tipo</th><th class="py-2.5 px-3 text-right">Bruto</th><th class="py-2.5 px-3 text-right">Neto</th><th class="py-2.5 px-3">Documento</th><th class="py-2.5 px-3 text-center">Acciones</th></tr></thead><tbody id="laboralTableBody" class="divide-y divide-slate-100 text-xs"></tbody></table></div></div>
+        </div>
+
+        <!-- ================= TAB 6: VEHÍCULO ================= -->
+        <div id="content-vehicle" class="hidden space-y-6">
+            <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+                <div><h2 class="text-xl font-bold text-slate-800 flex items-center gap-2"><i class="fa-solid fa-car text-teal-600"></i> Vehículo</h2><p class="text-sm text-slate-500 mt-1">Gastos del vehículo y carburante.</p></div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="bg-white p-4 rounded-xl border border-slate-200 card-shadow"><div class="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Gastos vehículo</div><div id="vehicle-total-expenses" class="text-xl font-bold text-slate-800">0,00 €</div><div class="text-xs text-slate-500 mt-1">Año seleccionado</div></div>
+                <div class="bg-white p-4 rounded-xl border border-slate-200 card-shadow"><div class="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Carburante</div><div id="vehicle-total-fuel" class="text-xl font-bold text-amber-700">0,00 €</div><div id="vehicle-fuel-count" class="text-xs text-slate-500 mt-1">0 repostajes</div></div>
+                <div class="bg-white p-4 rounded-xl border border-slate-200 card-shadow"><div class="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Total vehículo</div><div id="vehicle-total" class="text-xl font-bold text-teal-700">0,00 €</div><div class="text-xs text-slate-500 mt-1">Año seleccionado</div></div>
+                <div class="bg-slate-900 text-white p-4 rounded-xl card-shadow"><div class="text-xs font-semibold text-teal-400 uppercase tracking-wider mb-2">Registros</div><div id="vehicle-count" class="text-2xl font-black">0</div><div class="text-xs text-slate-400 mt-1">Gastos + carburante</div></div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div class="bg-white p-5 rounded-xl border border-slate-200 card-shadow">
+                    <h3 class="text-base font-bold text-slate-800 mb-4 flex items-center gap-2"><i class="fa-solid fa-screwdriver-wrench text-teal-600"></i> Añadir gasto del vehículo</h3>
+                    <form id="vehicleExpenseForm" onsubmit="addVehicleExpense(event)" class="space-y-3">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div><label class="block text-xs font-medium text-slate-600 mb-1">Fecha</label><input type="date" id="vehicleExpenseDate" required class="w-full text-sm border border-slate-300 rounded-lg p-2.5"></div>
+                            <div><label class="block text-xs font-medium text-slate-600 mb-1">Importe (€)</label><input type="number" step="0.01" min="0" id="vehicleExpenseAmount" required class="w-full text-sm border border-slate-300 rounded-lg p-2.5"></div>
+                        </div>
+                        <div><label class="block text-xs font-medium text-slate-600 mb-1">Tipo</label><select id="vehicleExpenseType" class="w-full text-sm border border-slate-300 rounded-lg p-2.5"><option>Neumáticos</option><option>Revisión / mantenimiento</option><option>Seguro</option><option>ITV</option><option>Reparación</option><option>Impuestos</option><option>Otros</option></select></div>
+                        <div><label class="block text-xs font-medium text-slate-600 mb-1">Descripción / observaciones</label><input type="text" id="vehicleExpenseObservation" class="w-full text-sm border border-slate-300 rounded-lg p-2.5" placeholder="Opcional"></div>
+                        <div><label class="block text-xs font-medium text-slate-600 mb-1">Movimiento asociado</label><select id="vehicleExpenseMovement" class="w-full text-sm border border-slate-300 rounded-lg p-2.5 bg-white"><option value="">Sin movimiento asociado</option></select></div>
+                        <button type="submit" class="w-full bg-teal-600 hover:bg-teal-700 text-white font-medium text-sm py-2.5 rounded-lg">Guardar gasto</button>
+                    </form>
+                </div>
+                <div class="bg-white p-5 rounded-xl border border-slate-200 card-shadow">
+                    <h3 class="text-base font-bold text-slate-800 mb-4 flex items-center gap-2"><i class="fa-solid fa-gas-pump text-amber-600"></i> Añadir carburante</h3>
+                    <form id="vehicleFuelForm" onsubmit="addVehicleFuel(event)" class="space-y-3">
+                        <div><label class="block text-xs font-medium text-slate-600 mb-1">Fecha</label><input type="date" id="vehicleFuelDate" required class="w-full text-sm border border-slate-300 rounded-lg p-2.5"></div>
+                        <div><label class="block text-xs font-medium text-slate-600 mb-1">Importe (€)</label><input type="number" step="0.01" min="0" id="vehicleFuelAmount" required class="w-full text-sm border border-slate-300 rounded-lg p-2.5"></div>
+                        <div><label class="block text-xs font-medium text-slate-600 mb-1">Movimiento asociado</label><select id="vehicleFuelMovement" class="w-full text-sm border border-slate-300 rounded-lg p-2.5 bg-white"><option value="">Sin movimiento asociado</option></select></div>
+                        <div><label class="block text-xs font-medium text-slate-600 mb-1">Observaciones</label><input type="text" id="vehicleFuelObservation" class="w-full text-sm border border-slate-300 rounded-lg p-2.5" placeholder="Opcional"></div>
+                        <button type="submit" class="w-full bg-amber-600 hover:bg-amber-700 text-white font-medium text-sm py-2.5 rounded-lg">Guardar carburante</button>
+                    </form>
+                </div>
+            </div>
+
+            <div class="bg-white p-5 rounded-xl border border-slate-200 card-shadow"><div class="mb-4 flex items-center justify-between"><div><h3 class="text-base font-bold text-slate-800 flex items-center gap-2"><i class="fa-solid fa-list text-teal-600"></i> Gastos del vehículo</h3><p id="vehicle-expense-summary" class="text-xs text-slate-500 mt-1"></p></div></div><div class="overflow-x-auto"><table class="w-full text-left text-sm"><thead><tr class="bg-slate-100 text-slate-600 text-xs uppercase border-b border-slate-200"><th class="py-2.5 px-3">Fecha</th><th class="py-2.5 px-3">Tipo</th><th class="py-2.5 px-3 text-right">Importe</th><th class="py-2.5 px-3">Observaciones</th><th class="py-2.5 px-3">Movimiento</th><th class="py-2.5 px-3 text-center">Acciones</th></tr></thead><tbody id="vehicleExpensesTableBody" class="divide-y divide-slate-100 text-xs"></tbody></table></div></div>
+
+            <div class="bg-white p-5 rounded-xl border border-slate-200 card-shadow"><div class="mb-4"><h3 class="text-base font-bold text-slate-800 flex items-center gap-2"><i class="fa-solid fa-gas-pump text-amber-600"></i> Carburante</h3><p id="vehicle-fuel-summary" class="text-xs text-slate-500 mt-1"></p></div><div class="overflow-x-auto"><table class="w-full text-left text-sm"><thead><tr class="bg-slate-100 text-slate-600 text-xs uppercase border-b border-slate-200"><th class="py-2.5 px-3">Fecha</th><th class="py-2.5 px-3 text-right">Importe</th><th class="py-2.5 px-3">Observaciones</th><th class="py-2.5 px-3">Movimiento</th><th class="py-2.5 px-3 text-center">Acciones</th></tr></thead><tbody id="vehicleFuelTableBody" class="divide-y divide-slate-100 text-xs"></tbody></table></div></div>
+        </div>
+</main>
+
+    <!-- Footer -->
+    <footer class="bg-white border-t border-slate-200 py-4 text-center text-xs text-slate-500 mt-auto">
+        Cuadro de Mando Personal &bull; 2026
+    </footer>
+
+    <!-- JavaScript Logic -->
+    <script>
+        function parseDate(dateStr) {
+            if (!dateStr) return new Date(0);
+            const str = String(dateStr).trim();
+            
+            if (/^\d{1,2}[-\/]\d{1,2}[-\/]\d{4}$/.test(str)) {
+                const parts = str.split(/[-\/]/);
+                return new Date(parseInt(parts[2]), parseInt(parts[1]) - 1, parseInt(parts[0]));
+            }
+            if (/^\d{4}[-\/]\d{1,2}[-\/]\d{1,2}$/.test(str)) {
+                const parts = str.split(/[-\/]/);
+                return new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2]));
+            }
+            return new Date(str);
+        }
+
+        function formatDateDDMMYYYY(dateInput) {
+            if (!dateInput) return '';
+            const d = parseDate(dateInput);
+            if (isNaN(d.getTime())) return String(dateInput);
+            
+            const day = String(d.getDate()).padStart(2, '0');
+            const month = String(d.getMonth() + 1).padStart(2, '0');
+            const year = d.getFullYear();
+            return `${day}-${month}-${year}`;
+        }
+
+        function inputToDDMMYYYY(htmlDateVal) {
+            if (!htmlDateVal) return '';
+            const parts = htmlDateVal.split('-');
+            if (parts.length === 3) {
+                return `${parts[2]}-${parts[1]}-${parts[0]}`;
+            }
+            return htmlDateVal;
+        }
+
+        const DEMO_MODE = location.hostname.endsWith('.github.io') || new URLSearchParams(location.search).get('demo') === '1';
+        let excelFileHandle = null;
+
+        let state = {
+            selectedYear: localStorage.getItem('fin_selected_year') || '2026',
+            invMonthly: parseFloat(localStorage.getItem('fin_inv_monthly')) || 25.00,
+            penMonthly: parseFloat(localStorage.getItem('fin_pen_monthly')) || 50.00,
+            extraContributions: JSON.parse(localStorage.getItem('fin_extra_contributions')) || [],
+            balances: JSON.parse(localStorage.getItem('fin_balances')) || [
+                // Saldos sintéticos de demostración; no corresponden a una cuenta real.
+                { date: '31-01-2026', checking: 2450.00, savings: 8200.00, pension: 7600.00, investment: 4100.00 },
+                { date: '28-02-2026', checking: 2610.00, savings: 8350.00, pension: 7680.00, investment: 4250.00 },
+                { date: '31-03-2026', checking: 2480.00, savings: 8500.00, pension: 7750.00, investment: 4380.00 },
+                { date: '30-04-2026', checking: 2790.00, savings: 8650.00, pension: 7820.00, investment: 4510.00 },
+                { date: '31-05-2026', checking: 2675.00, savings: 8800.00, pension: 7890.00, investment: 4640.00 }
+            ],
+            expenses: JSON.parse(localStorage.getItem('fin_expenses')) || [
+                // Gastos sintéticos de demostración; no describen compras reales.
+                { id: 1, date: '05-02-2026', concept: 'Vivienda (demo)', amount: 680.00, type: 'Recurrente', category: 'Vivienda' },
+                { id: 2, date: '14-03-2026', concept: 'Mantenimiento bicicleta (demo)', amount: 84.50, type: 'Imprevisto', category: 'Transporte' },
+                { id: 3, date: '22-04-2026', concept: 'Compra de alimentación (demo)', amount: 126.40, type: 'Recurrente', category: 'Alimentación' }
+            ],
+            expenseSort: 'date-desc',
+            movements: JSON.parse(localStorage.getItem('fin_movements')) || [
+                { ID: 'DEMO-MOV-01', Banco: 'Banco Demo', Cuenta: 'Cuenta corriente', Fecha: '12-01-2026', 'Fecha valor': '12-01-2026', 'Concepto original': 'Nómina de ejemplo', Concepto: 'Ingreso mensual', Importe: 1850, Saldo: 2450, Tipo: 'Ingreso', Categoría: 'Nómina', Subcategoría: '', 'Persona/Entidad': 'Empresa de ejemplo', Observaciones: '', Regla: '', Estado: 'Demo' },
+                { ID: 'DEMO-MOV-02', Banco: 'Banco Demo', Cuenta: 'Cuenta corriente', Fecha: '05-02-2026', 'Fecha valor': '05-02-2026', 'Concepto original': 'Recibo vivienda', Concepto: 'Vivienda', Importe: -680, Saldo: 1770, Tipo: 'Gasto', Categoría: 'Vivienda', Subcategoría: '', 'Persona/Entidad': 'Proveedor ficticio', Observaciones: '', Regla: '', Estado: 'Demo' },
+                { ID: 'DEMO-MOV-03', Banco: 'Banco Demo', Cuenta: 'Cuenta corriente', Fecha: '14-03-2026', 'Fecha valor': '14-03-2026', 'Concepto original': 'Compra bicicleta', Concepto: 'Mantenimiento bicicleta', Importe: -84.5, Saldo: 1685.5, Tipo: 'Gasto', Categoría: 'Transporte', Subcategoría: '', 'Persona/Entidad': 'Comercio ficticio', Observaciones: '', Regla: '', Estado: 'Demo' },
+                { ID: 'DEMO-MOV-04', Banco: 'Banco Demo', Cuenta: 'Cuenta corriente', Fecha: '22-04-2026', 'Fecha valor': '22-04-2026', 'Concepto original': 'Compra alimentación', Concepto: 'Alimentación', Importe: -126.4, Saldo: 1559.1, Tipo: 'Gasto', Categoría: 'Alimentación', Subcategoría: '', 'Persona/Entidad': 'Tienda ficticia', Observaciones: '', Regla: '', Estado: 'Demo' },
+                { ID: 'DEMO-MOV-05', Banco: 'Banco Demo', Cuenta: 'Cuenta corriente', Fecha: '08-05-2026', 'Fecha valor': '08-05-2026', 'Concepto original': 'Transferencia ahorro demo', Concepto: 'Aportación al ahorro', Importe: -200, Saldo: 1359.1, Tipo: 'Transferencia', Categoría: 'Ahorro', Subcategoría: '', 'Persona/Entidad': 'Cuenta de ejemplo', Observaciones: '', Regla: '', Estado: 'Demo' }
+            ],
+            rules: [],
+            subscriptions: JSON.parse(localStorage.getItem('fin_subscriptions')) || [],
+            movementSort: { field: 'Fecha', dir: 'desc' },
+            movementPage: 1,
+            payrolls: JSON.parse(localStorage.getItem('fin_payrolls')) || [
+                { ID: 'NOM-DEMO-2026-03', Periodo: '2026-03', Tipo: 'Normal', Devengos: 2500, Neto: 1890, Documento: '' }
+            ],
+            payrollSort: { field: 'Periodo', dir: 'desc' },
+            vehicleExpenses: [],
+            vehicleFuel: []
+        };
+
+        state.balances = state.balances.map(b => ({ ...b, date: formatDateDDMMYYYY(b.date) }));
+        state.expenses = state.expenses.map(e => ({ ...e, date: formatDateDDMMYYYY(e.date) }));
+
+        let evolutionChartInstance = null;
+        let allocationChartInstance = null;
+        let laboralChartInstance = null;
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            applyDemoModeUI();
+            const todayISO = new Date().toISOString().split('T')[0];
+            document.getElementById('balDate').value = todayISO;
+            document.getElementById('expDate').value = todayISO;
+            document.getElementById('extraDate').value = todayISO;
+            if (!DEMO_MODE) {
+                try { await loadStateFromApi(); } catch (err) { console.warn(err); }
+            }
+            document.getElementById('cfgInvMonthly').value = state.invMonthly;
+            document.getElementById('cfgPenMonthly').value = state.penMonthly;
+            updateAvailableYears();
+            populateDefaultSavings();
+            renderAll();
+            loadMovementsFromApi();
+        });
+
+        function populateDefaultSavings() {
+            if (state.balances && state.balances.length > 0) {
+                const sorted = [...state.balances].sort((a,b) => parseDate(a.date) - parseDate(b.date));
+                const lastRecord = sorted[sorted.length - 1];
+                if (lastRecord && lastRecord.savings !== undefined) {
+                    document.getElementById('balSavings').value = lastRecord.savings;
+                }
+            }
+        }
+
+        // EXCEL MULTI-TAB WORKBOOK GENERATOR (Order: Checking, Savings, Pension, Investment)
+        function createExcelWorkbook() {
+            const wb = XLSX.utils.book_new();
+
+            const sortedBalances = [...state.balances].sort((a,b) => parseDate(a.date) - parseDate(b.date));
+            const saldosRows = sortedBalances.map(b => ({
+                'Fecha': formatDateDDMMYYYY(b.date),
+                'Cuenta Corriente': b.checking || 0,
+                'Plan de Ahorro': b.savings || 0,
+                'Plan de Pensiones': b.pension || 0,
+                'Fondo de Inversión': b.investment || 0
+            }));
+            const wsSaldos = XLSX.utils.json_to_sheet(saldosRows);
+            XLSX.utils.book_append_sheet(wb, wsSaldos, "Saldos");
+
+            const sortedExpenses = [...state.expenses].sort((a,b) => parseDate(a.date) - parseDate(b.date));
+            const gastosRows = sortedExpenses.map(e => ({
+                'Fecha': formatDateDDMMYYYY(e.date),
+                'Concepto': e.concept || '',
+                'Importe': e.amount || 0,
+                'Tipo': e.type || '',
+                'Categoría': e.category || ''
+            }));
+            const wsGastos = XLSX.utils.json_to_sheet(gastosRows);
+            XLSX.utils.book_append_sheet(wb, wsGastos, "Gastos");
+
+            const sortedExtras = [...state.extraContributions].sort((a,b) => parseDate(a.date) - parseDate(b.date));
+            const extrasRows = sortedExtras.map(ex => ({
+                'Fecha': formatDateDDMMYYYY(ex.date),
+                'Tipo': ex.type || '',
+                'Importe': ex.amount || 0,
+                'Nota': ex.note || ''
+            }));
+            const wsExtras = XLSX.utils.json_to_sheet(extrasRows);
+            XLSX.utils.book_append_sheet(wb, wsExtras, "AportacionesExtra");
+
+            return wb;
+        }
+
+        function readExcelWorkbook(workbook) {
+            if (workbook.SheetNames.includes("Saldos")) {
+                const sheetSaldos = workbook.Sheets["Saldos"];
+                const dataSaldos = XLSX.utils.sheet_to_json(sheetSaldos);
+                state.balances = dataSaldos.map(row => ({
+                    date: formatDateDDMMYYYY(row['Fecha'] || row['fecha']),
+                    checking: parseFloat(row['Cuenta Corriente'] || row['checking']) || 0,
+                    savings: parseFloat(row['Plan de Ahorro'] || row['savings']) || 0,
+                    pension: parseFloat(row['Plan de Pensiones'] || row['pension']) || 0,
+                    investment: parseFloat(row['Fondo de Inversión'] || row['investment']) || 0
+                }));
+            }
+
+            if (workbook.SheetNames.includes("Gastos")) {
+                const sheetGastos = workbook.Sheets["Gastos"];
+                const dataGastos = XLSX.utils.sheet_to_json(sheetGastos);
+                state.expenses = dataGastos.map((row, idx) => ({
+                    id: Date.now() + idx,
+                    date: formatDateDDMMYYYY(row['Fecha'] || row['fecha']),
+                    concept: row['Concepto'] || row['concept'] || 'Gasto',
+                    amount: parseFloat(row['Importe'] || row['amount']) || 0,
+                    type: row['Tipo'] || row['type'] || 'Recurrente',
+                    category: row['Categoría'] || row['category'] || 'Otros',
+                    observations: row['Observaciones'] || row['observations'] || ''
+                }));
+            }
+
+            if (workbook.SheetNames.includes("AportacionesExtra")) {
+                const sheetExtras = workbook.Sheets["AportacionesExtra"];
+                const dataExtras = XLSX.utils.sheet_to_json(sheetExtras);
+                state.extraContributions = dataExtras.map((row, idx) => ({
+                    id: Date.now() + idx,
+                    date: formatDateDDMMYYYY(row['Fecha'] || row['fecha']),
+                    type: row['Tipo'] || row['tipo'] || 'Pensiones',
+                    amount: parseFloat(row['Importe'] || row['amount']) || 0,
+                    note: row['Nota'] || row['nota'] || ''
+                }));
+            }
+        }
+
+        async function openDirectExcelFile() {
+            if ('showOpenFilePicker' in window) {
+                try {
+                    const [handle] = await window.showOpenFilePicker({
+                        types: [{ description: 'Libro de Excel', accept: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'] } }],
+                        multiple: false
+                    });
+                    excelFileHandle = handle;
+                    const file = await excelFileHandle.getFile();
+                    const arrayBuffer = await file.arrayBuffer();
+
+                    const workbook = XLSX.read(arrayBuffer, { type: 'array' });
+                    readExcelWorkbook(workbook);
+
+                    document.getElementById('linkedFileName').innerText = file.name;
+                    document.getElementById('fileStatusBanner').classList.remove('hidden');
+                    document.getElementById('autoSaveIndicator').classList.remove('hidden');
+
+                    saveState();
+                    updateAvailableYears();
+                    populateDefaultSavings();
+                    renderAll();
+                    alert(`¡Excel "${file.name}" vinculado con éxito! Cada vez que agregues un registro se guardará directamente en el archivo.`);
+                } catch (err) {
+                    if (err.name !== 'AbortError') alert('Error al abrir Excel: ' + err.message);
+                }
+            } else {
+                alert('Tu navegador no admite acceso directo al sistema de archivos.');
+            }
+        }
+
+        async function autoSaveToExcel() {
+            if (!excelFileHandle) return;
+            try {
+                const writable = await excelFileHandle.createWritable();
+                const wb = createExcelWorkbook();
+                const wbout = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+
+                await writable.write(wbout);
+                await writable.close();
+            } catch (err) {
+                console.error('Error durante el guardado automático:', err);
+            }
+        }
+
+        function exportExcelBackup() {
+            const wb = createExcelWorkbook();
+            XLSX.writeFile(wb, `finanzas_${state.selectedYear}.xlsx`);
+        }
+
+        async function saveState() {
+            localStorage.setItem('fin_balances', JSON.stringify(state.balances));
+            localStorage.setItem('fin_expenses', JSON.stringify(state.expenses));
+            localStorage.setItem('fin_selected_year', state.selectedYear);
+            localStorage.setItem('fin_inv_monthly', state.invMonthly);
+            localStorage.setItem('fin_pen_monthly', state.penMonthly);
+            localStorage.setItem('fin_extra_contributions', JSON.stringify(state.extraContributions));
+            localStorage.setItem('fin_subscriptions', JSON.stringify(state.subscriptions || []));
+            if (DEMO_MODE) {
+                localStorage.setItem('fin_movements', JSON.stringify(state.movements || []));
+                localStorage.setItem('fin_payrolls', JSON.stringify(state.payrolls || []));
+                return;
+            }
+
+            try {
+                const response = await fetch(`${FINANZAS_API}?action=save`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ data: {
+                        selectedYear: state.selectedYear,
+                        invMonthly: state.invMonthly,
+                        penMonthly: state.penMonthly,
+                        balances: state.balances,
+                        expenses: state.expenses,
+                        extraContributions: state.extraContributions,
+                        subscriptions: state.subscriptions || [],
+                        vehicleExpenses: state.vehicleExpenses || [],
+                        vehicleFuel: state.vehicleFuel || []
+                    }})
+                });
+                const result = await response.json();
+                if (!response.ok || !result.ok) throw new Error(result.error || 'No se pudo guardar.');
+            } catch (err) {
+                console.error('Error guardando en Finanzas SIC:', err);
+            }
+        }
+
+        async function loadStateFromApi() {
+            if (DEMO_MODE) return;
+            const response = await fetch(`${FINANZAS_API}?action=state&_=${Date.now()}`, { cache: 'no-store' });
+            const result = await response.json();
+            if (!response.ok || !result.ok) throw new Error(result.error || 'No se pudo cargar Finanzas SIC.');
+            const d = result.data || {};
+            if (Array.isArray(d.payrolls)) state.payrolls = d.payrolls;
+            if (Array.isArray(d.laboral)) state.payrolls = d.laboral;
+            if (Array.isArray(d.balances)) state.balances = d.balances.map(b => ({...b, date: formatDateDDMMYYYY(b.date)}));
+            if (Array.isArray(d.expenses)) state.expenses = d.expenses.map(e => ({...e, date: formatDateDDMMYYYY(e.date)}));
+            if (Array.isArray(d.extraContributions)) state.extraContributions = d.extraContributions.map(e => ({...e, date: formatDateDDMMYYYY(e.date)}));
+            if (Array.isArray(d.movements)) state.movements = d.movements;
+            if (Array.isArray(d.rules)) state.rules = d.rules;
+            if (Array.isArray(d.subscriptions)) state.subscriptions = d.subscriptions;
+            if (Array.isArray(d.vehicleExpenses)) state.vehicleExpenses = d.vehicleExpenses.map(e => ({...e, date: formatDateDDMMYYYY(e.date)}));
+            if (Array.isArray(d.vehicleFuel)) state.vehicleFuel = d.vehicleFuel.map(e => ({...e, date: formatDateDDMMYYYY(e.date)}));
+            if (d.selectedYear) state.selectedYear = String(d.selectedYear);
+            if (d.invMonthly !== undefined) state.invMonthly = Number(d.invMonthly) || 32;
+            if (d.penMonthly !== undefined) state.penMonthly = Number(d.penMonthly) || 70;
+        }
+
+        function formatCurrency(val) {
+            return new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' }).format(val || 0);
+        }
+
+        function getAvailableYears() {
+            const yearsSet = new Set();
+            const currentYear = new Date().getFullYear().toString();
+            yearsSet.add(currentYear);
+            yearsSet.add('2026'); 
+
+            state.balances.forEach(b => {
+                const yr = parseDate(b.date).getFullYear();
+                if (!isNaN(yr) && yr > 2000) yearsSet.add(yr.toString());
+            });
+
+            state.expenses.forEach(e => {
+                const yr = parseDate(e.date).getFullYear();
+                if (!isNaN(yr) && yr > 2000) yearsSet.add(yr.toString());
+            });
+            [...(state.vehicleExpenses || []), ...(state.vehicleFuel || [])].forEach(e => {
+                const yr = parseDate(e.date).getFullYear();
+                if (!isNaN(yr) && yr > 2000) yearsSet.add(yr.toString());
+            });
+
+            return Array.from(yearsSet).sort();
+        }
+
+        function updateAvailableYears() {
+            const years = getAvailableYears();
+            const selector = document.getElementById('globalYearSelector');
+            selector.innerHTML = '';
+
+            years.forEach(y => {
+                const opt = document.createElement('option');
+                opt.value = y;
+                opt.innerText = y;
+                if (y === state.selectedYear) opt.selected = true;
+                selector.appendChild(opt);
+            });
+
+            if (!years.includes(state.selectedYear)) {
+                state.selectedYear = years[years.length - 1];
+                selector.value = state.selectedYear;
+            }
+
+            document.querySelectorAll('.displayYearLabel').forEach(el => el.innerText = state.selectedYear);
+        }
+
+        function changeSelectedYear(year) {
+            state.selectedYear = year;
+            saveState();
+            document.querySelectorAll('.displayYearLabel').forEach(el => el.innerText = state.selectedYear);
+            renderAll();
+        }
+
+        function getFilteredBalances() {
+            return state.balances.filter(b => parseDate(b.date).getFullYear().toString() === state.selectedYear);
+        }
+
+        function getFilteredExpenses() {
+            return state.expenses.filter(e => parseDate(e.date).getFullYear().toString() === state.selectedYear);
+        }
+
+        function switchTab(tab) {
+            const tabs = ['dashboard', 'balances', 'expenses', 'movements', 'laboral', 'vehicle'];
+            tabs.forEach(t => {
+                const contentEl = document.getElementById(`content-${t}`);
+                const tabEl = document.getElementById(`tab-${t}`);
+                if (contentEl) contentEl.classList.add('hidden');
+                if (tabEl) tabEl.classList.remove('tab-active');
+            });
+
+            const activeContent = document.getElementById(`content-${tab}`);
+            const activeTab = document.getElementById(`tab-${tab}`);
+
+            if (activeContent) activeContent.classList.remove('hidden');
+            if (activeTab) activeTab.classList.add('tab-active');
+            const extra = document.getElementById('expenses-extra-sections');
+            if (extra) extra.classList.toggle('hidden', tab !== 'expenses');
+
+            if (tab === 'dashboard') {
+                renderCharts();
+            } else if (tab === 'movements') {
+                renderMovementsTable();
+            } else if (tab === 'laboral') {
+                renderLaboral();
+            } else if (tab === 'vehicle') {
+                renderVehicle();
+            }
+        }
+
+        function renderBizums() {
+            const movements = (state.movements || []).filter(m => /bizum/i.test(String(m['Tipo'] || '') + ' ' + String(m['Concepto'] || '') + ' ' + String(m['Concepto original'] || '')));
+            const year = String(state.selectedYear);
+            const bizums = movements.filter(m => parseDate(m['Fecha']).getFullYear().toString() === year);
+            const sent = bizums.filter(m => Number(m['Importe'] || 0) < 0);
+            const received = bizums.filter(m => Number(m['Importe'] || 0) > 0);
+            document.getElementById('bizumSentAmount').textContent = formatCurrency(Math.abs(sent.reduce((a,m)=>a+Number(m['Importe']||0),0)));
+            document.getElementById('bizumReceivedAmount').textContent = formatCurrency(received.reduce((a,m)=>a+Number(m['Importe']||0),0));
+            document.getElementById('bizumSentCount').textContent = `${sent.length} operaciones`;
+            document.getElementById('bizumReceivedCount').textContent = `${received.length} operaciones`;
+            document.getElementById('bizumYearLabel').textContent = year;
+
+            // Mantiene el contenedor de evolución por compatibilidad, pero el listado principal se agrupa por meses.
+            const evolution = document.getElementById('bizumMonthlyEvolution');
+            if (evolution) evolution.innerHTML = '';
+
+            const groups = {};
+            bizums.forEach(m => {
+                const d = parseDate(m['Fecha']);
+                if (!d || isNaN(d.getTime())) return;
+                const key = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+                if (!groups[key]) groups[key] = [];
+                groups[key].push(m);
+            });
+
+            const monthNames = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+            const keys = Object.keys(groups).sort((a,b)=>b.localeCompare(a));
+            const container = document.getElementById('bizumMonthlyGroups');
+            container.innerHTML = '';
+
+            if (!keys.length) {
+                container.innerHTML = `<div class="py-6 text-center text-sm text-slate-400">No hay Bizums para ${year}.</div>`;
+                return;
+            }
+
+            keys.forEach((key, index) => {
+                const items = groups[key].sort((a,b)=>parseDate(b['Fecha'])-parseDate(a['Fecha']));
+                const monthIndex = Number(key.slice(5,7))-1;
+                const sentMonth = items.filter(m=>Number(m['Importe']||0)<0);
+                const receivedMonth = items.filter(m=>Number(m['Importe']||0)>0);
+                const sentAmount = Math.abs(sentMonth.reduce((sum,m)=>sum+Number(m['Importe']||0),0));
+                const receivedAmount = receivedMonth.reduce((sum,m)=>sum+Number(m['Importe']||0),0);
+                const group = document.createElement('div');
+                group.className = 'border border-slate-200 rounded-xl overflow-hidden';
+                group.innerHTML = `
+                    <button type="button" class="w-full flex items-center justify-between gap-3 px-4 py-3 bg-slate-50 hover:bg-slate-100 transition text-left" onclick="toggleBizumMonth('${key}')">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <i id="bizumMonthIcon-${key}" class="fa-solid ${index===0?'fa-chevron-down':'fa-chevron-right'} text-slate-400 text-xs w-3"></i>
+                            <div><div class="font-semibold text-slate-700">${monthNames[monthIndex]} ${year}</div><div class="text-[11px] text-slate-400">${items.length} operaciones</div></div>
+                        </div>
+                        <div class="flex items-center gap-4 text-xs shrink-0">
+                            <span class="text-rose-700">−${formatCurrency(sentAmount)}</span>
+                            <span class="text-emerald-700">+${formatCurrency(receivedAmount)}</span>
+                        </div>
+                    </button>
+                    <div id="bizumMonth-${key}" class="${index===0?'':'hidden'} bg-white">
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left text-sm">
+                                <thead><tr class="bg-white text-slate-500 text-[10px] uppercase border-t border-b border-slate-100"><th class="py-2 px-3">Fecha</th><th class="py-2 px-3">Persona / Entidad</th><th class="py-2 px-3">Concepto</th><th class="py-2 px-3 text-right">Importe</th><th class="py-2 px-3">Banco</th></tr></thead>
+                                <tbody class="divide-y divide-slate-100 text-xs">${items.map(m=>{const v=Number(m['Importe']||0); return `<tr><td class="py-2 px-3">${escapeHtml(m['Fecha']||'')}</td><td class="py-2 px-3">${escapeHtml(m['Persona/Entidad']||'—')}</td><td class="py-2 px-3">${escapeHtml(m['Concepto']||m['Concepto original']||'—')}</td><td class="py-2 px-3 text-right font-semibold ${v<0?'text-rose-700':'text-emerald-700'}">${formatCurrency(v)}</td><td class="py-2 px-3">${escapeHtml(m['Banco']||'')}</td></tr>`;}).join('')}</tbody>
+                            </table>
+                        </div>
+                    </div>`;
+                container.appendChild(group);
+            });
+        }
+
+        function toggleBizumMonth(key) {
+            const body = document.getElementById(`bizumMonth-${key}`);
+            const icon = document.getElementById(`bizumMonthIcon-${key}`);
+            if (!body || !icon) return;
+            const willOpen = body.classList.contains('hidden');
+            body.classList.toggle('hidden', !willOpen);
+            icon.className = `fa-solid ${willOpen?'fa-chevron-down':'fa-chevron-right'} text-slate-400 text-xs w-3`;
+        }
+
+        function toggleExpenseForm() {
+            const container = document.getElementById('expenseFormContainer');
+            const text = document.getElementById('toggleExpenseFormText');
+            const icon = document.getElementById('toggleExpenseFormIcon');
+            if (!container) return;
+            const open = container.classList.contains('hidden');
+            container.classList.toggle('hidden', !open);
+            if (text) text.textContent = open ? 'Cerrar' : 'Añadir gasto';
+            if (icon) icon.className = `fa-solid ${open?'fa-chevron-up':'fa-chevron-down'} text-xs`;
+        }
+
+        let dashboardSubscriptionView = 'monthly';
+
+        function subscriptionMonthlyEquivalent(s) {
+            const amount=Number(s.amount||0); const f=String(s.frequency||'Mensual').toLowerCase();
+            if(f.startsWith('anual')) return amount/12; if(f.startsWith('seman')) return amount*52/12; if(f.startsWith('trimes')) return amount/3; return amount;
+        }
+
+        function toggleDashboardSubscriptionView() {
+            dashboardSubscriptionView = dashboardSubscriptionView === 'monthly' ? 'annual' : 'monthly';
+            renderDashboardSubscriptionCard();
+        }
+
+        function renderDashboardSubscriptionCard() {
+            const subs = state.subscriptions || [];
+            const active = subs.filter(s => s.active !== false);
+            const monthly = active.reduce((sum, s) => sum + subscriptionMonthlyEquivalent(s), 0);
+            const amountEl = document.getElementById('dash-subscription-amount');
+            const periodEl = document.getElementById('dash-subscription-period');
+            const iconEl = document.getElementById('dash-subscription-toggle-icon');
+            if (!amountEl || !periodEl) return;
+
+            if (dashboardSubscriptionView === 'monthly') {
+                amountEl.textContent = `${formatCurrency(monthly)}/mes`;
+                periodEl.textContent = 'Pulsar para ver importe anual';
+            } else {
+                amountEl.textContent = `${formatCurrency(monthly * 12)}/año`;
+                periodEl.textContent = 'Pulsar para ver importe mensual';
+            }
+            if (iconEl) iconEl.className = 'fa-solid fa-arrows-rotate text-slate-400 text-xs';
+        }
+        function renderSubscriptions() {
+            const subs=state.subscriptions||[]; const active=subs.filter(s=>s.active!==false); const monthly=active.reduce((a,s)=>a+subscriptionMonthlyEquivalent(s),0);
+            const monthlyEl = document.getElementById('subscriptionMonthly');
+            const annualEl = document.getElementById('subscriptionAnnual');
+            if (monthlyEl) monthlyEl.textContent=`${formatCurrency(monthly)}/mes`;
+            if (annualEl) annualEl.textContent=`${formatCurrency(monthly*12)}/año estimado`;
+            renderDashboardSubscriptionCard();
+            const tbody=document.getElementById('subscriptionsTableBody');
+            if (!tbody) return;
+            tbody.innerHTML='';
+            if(!subs.length){tbody.innerHTML='<tr><td colspan="6" class="py-4 text-center text-slate-400">No hay suscripciones registradas.</td></tr>';return;}
+            subs.forEach(s=>{const tr=document.createElement('tr'); tr.innerHTML=`<td class="py-2 px-3 font-medium">${escapeHtml(s.name||'')}</td><td class="py-2 px-3 text-right font-semibold">${formatCurrency(s.amount)}</td><td class="py-2 px-3">${escapeHtml(s.frequency||'Mensual')}</td><td class="py-2 px-3">${escapeHtml(s.nextPayment||'—')}</td><td class="py-2 px-3 text-center"><input type="checkbox" ${s.active!==false?'checked':''} onchange="toggleSubscription('${encodeURIComponent(s.id)}',this.checked)"></td><td class="py-2 px-3 text-slate-500">${escapeHtml(s.observations||'—')}</td><td class="py-2 px-3 text-center"><button onclick="deleteSubscription('${encodeURIComponent(s.id)}')" class="text-rose-500 hover:text-rose-700"><i class="fa-solid fa-trash-can"></i></button></td>`;tbody.appendChild(tr);});
+        }
+        function addSubscription(e){e.preventDefault(); const next=document.getElementById('subNextPayment').value; state.subscriptions.push({id:'s-'+Date.now(),name:document.getElementById('subName').value.trim(),amount:Number(document.getElementById('subAmount').value)||0,frequency:document.getElementById('subFrequency').value,nextPayment:next?inputToDDMMYYYY(next):'',active:true,observations:document.getElementById('subObservations').value.trim()}); saveState(); renderSubscriptions(); document.getElementById('subscriptionForm').reset();}
+        function toggleSubscription(id,active){id=decodeURIComponent(id); const s=(state.subscriptions||[]).find(x=>String(x.id)===id); if(s){s.active=active;saveState();renderSubscriptions();}}
+        function deleteSubscription(id){id=decodeURIComponent(id); if(confirm('¿Deseas eliminar esta suscripción?')){state.subscriptions=(state.subscriptions||[]).filter(s=>String(s.id)!==id);saveState();renderSubscriptions();}}
+
+        function togglePayrollSort(field) {
+            if (state.payrollSort.field === field) {
+                state.payrollSort.dir = state.payrollSort.dir === 'asc' ? 'desc' : 'asc';
+            } else {
+                state.payrollSort.field = field;
+                state.payrollSort.dir = field === 'Periodo' ? 'desc' : 'asc';
+            }
+            renderLaboral();
+        }
+
+        function renderPayrollSortIcon() {
+            const icon = document.getElementById('payrollSort-Periodo');
+            if (!icon) return;
+            icon.className = state.payrollSort.dir === 'desc'
+                ? 'fa-solid fa-sort-down ml-1 text-teal-600'
+                : 'fa-solid fa-sort-up ml-1 text-teal-600';
+        }
+
+        function renderLaboral(modeOverride) {
+            const year = String(state.selectedYear || new Date().getFullYear());
+            const payrolls = Array.isArray(state.payrolls) ? state.payrolls : [];
+            const chartTypeEl = document.getElementById('laboral-chart-type');
+            const chartType = chartTypeEl ? chartTypeEl.value : 'Normal';
+            const sorted = payrolls
+                .filter(n => String(n['Periodo'] || '').startsWith(year))
+                .sort((a,b) => {
+                    const av = String(a['Periodo'] || '');
+                    const bv = String(b['Periodo'] || '');
+                    return av.localeCompare(bv) * (state.payrollSort.dir === 'asc' ? 1 : -1);
+                });
+
+            const sum = key => sorted.reduce((t,n) => t + (Number(n[key]) || 0), 0);
+            const last = sorted.length ? sorted[0] : null;
+            const setText = (id,v) => { const el=document.getElementById(id); if(el) el.textContent=v; };
+
+            setText('laboral-last-period', last ? (last['Periodo'] || '—') : '—');
+            setText('laboral-last-net', last ? `Neto: ${formatCurrency(Number(last['Neto']) || 0)}` : 'Sin datos');
+            setText('laboral-net-total', formatCurrency(sum('Neto')));
+            setText('laboral-gross-total', formatCurrency(sum('Devengos')));
+            setText('laboral-count', String(sorted.length));
+            setText('laboral-table-summary', sorted.length === 1 ? '1 nómina registrada.' : `${sorted.length} nóminas registradas.`);
+            renderPayrollSortIcon();
+
+            const tbody = document.getElementById('laboralTableBody');
+            if (tbody) {
+                tbody.innerHTML = sorted.length
+                    ? sorted.map(n => `<tr class="hover:bg-slate-50">
+                        <td class="py-2.5 px-4 font-semibold min-w-[110px]">${escapeHtml(n['Periodo'] || '—')}</td>
+                        <td class="py-2.5 px-4 min-w-[120px]">${escapeHtml(n['Tipo'] || 'Normal')}</td>
+                        <td class="py-2.5 px-4 text-right min-w-[110px]">${formatCurrency(Number(n['Devengos'])||0)}</td>
+                        <td class="py-2.5 px-4 text-right font-bold text-emerald-700 min-w-[110px]">${formatCurrency(Number(n['Neto'])||0)}</td>
+                        <td class="py-2.5 px-4 min-w-[180px]">${n['Documento'] ? `<i class="fa-solid fa-file-pdf text-rose-500 mr-1"></i>${escapeHtml(n['Documento'])}` : '—'}</td>
+                        <td class="py-2.5 px-4 text-center min-w-[90px]"><div class="flex items-center justify-center gap-1">${n['Documento'] ? `<button type="button" onclick="viewPayrollDocument('${encodeURIComponent(String(n['Documento']))}')" class="text-teal-600 hover:text-teal-800 p-1" title="Ver PDF"><i class="fa-solid fa-eye"></i></button>` : '<span class="text-slate-300 p-1"><i class="fa-solid fa-eye"></i></span>'}<button type="button" onclick="deletePayroll('${encodeURIComponent(String(n['ID'] || ''))}')" class="text-rose-500 hover:text-rose-700 p-1" title="Eliminar nómina"><i class="fa-solid fa-trash-can"></i></button></div></td>
+                    </tr>`).join('')
+                    : `<tr><td colspan="6" class="py-10 text-center text-slate-400">No hay nóminas registradas en ${escapeHtml(year)}.</td></tr>`;
+            }
+
+            const monthly = {};
+            const chartPayrolls = chartType === 'Todas' ? sorted : sorted.filter(n => String(n['Tipo'] || 'Normal') === chartType);
+            chartPayrolls.forEach(n => {
+                const rawPeriod = String(n['Periodo'] || '').trim();
+                if (!rawPeriod) return;
+                let monthKey = rawPeriod;
+                const iso = rawPeriod.match(/^(\d{4})[-\/]([01]\d)[-\/]?(?:\d{1,2})?$/);
+                const monthYear = rawPeriod.match(/^(\d{1,2})[-\/]?(\d{4})$/);
+                const yearMonth = rawPeriod.match(/^(\d{4})[-\/]([01]\d)$/);
+                if (iso) monthKey = `${iso[1]}-${iso[2]}`;
+                else if (yearMonth) monthKey = `${yearMonth[1]}-${yearMonth[2]}`;
+                else if (monthYear) monthKey = `${monthYear[2]}-${String(monthYear[1]).padStart(2,'0')}`;
+                if (!monthly[monthKey]) monthly[monthKey] = { net: 0, gross: 0 };
+                monthly[monthKey].net += Number(n['Neto']) || 0;
+                monthly[monthKey].gross += Number(n['Devengos']) || 0;
+            });
+
+            const chart = document.getElementById('laboralChart');
+            const empty = document.getElementById('laboral-chart-empty');
+            if (!chart || typeof Chart === 'undefined') return;
+            if (laboralChartInstance) laboralChartInstance.destroy();
+            const monthKeys = Object.keys(monthly).sort();
+            if (!monthKeys.length) { if (empty) empty.classList.remove('hidden'); return; }
+            if (empty) empty.classList.add('hidden');
+            const modeEl = document.getElementById('laboral-chart-mode');
+            const mode = modeOverride || (modeEl ? modeEl.value : 'net');
+            if (modeEl && modeEl.value !== mode) modeEl.value = mode;
+            const isGross = mode === 'gross';
+            const label = isGross ? 'Bruto' : 'Neto';
+            const values = monthKeys.map(k => isGross ? monthly[k].gross : monthly[k].net);
+            const chartLabels = monthKeys.map(k => {
+                const parts = k.split('-');
+                if (parts.length === 2 && /^\d{4}$/.test(parts[0])) {
+                    const d = new Date(Number(parts[0]), Number(parts[1]) - 1, 1);
+                    return d.toLocaleDateString('es-ES', { month: 'short', year: 'numeric' }).replace('.', '');
+                }
+                return k;
+            });
+            laboralChartInstance = new Chart(chart.getContext('2d'), { type:'bar', data:{labels:chartLabels,datasets:[{label:label,data:values}]}, options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom'},tooltip:{callbacks:{label:context=>`${label}: ${formatCurrency(context.parsed.y||0)}`}}},scales:{y:{beginAtZero:true,ticks:{callback:value=>formatCurrency(value)}}}} });
+        }
+
+        function vehicleMovementOptions(date, selectedId='') {
+            const d = parseDate(date);
+            const candidates = (state.movements || []).filter(m => {
+                const md = parseDate(m['Fecha']);
+                return d && md && md.getFullYear() === d.getFullYear() && md.getMonth() === d.getMonth();
+            }).sort((a,b) => Math.abs(Number(a['Importe']||0)) - Math.abs(Number(b['Importe']||0)));
+            const opts = ['<option value="">Sin movimiento asociado</option>'];
+            candidates.forEach(m => {
+                const id = String(m['ID'] || '');
+                const text = `${m['Fecha']||''} · ${m['Concepto']||m['Concepto original']||''} · ${formatCurrency(Number(m['Importe']||0))}`;
+                opts.push(`<option value="${escapeHtml(id)}" ${String(selectedId)===id?'selected':''}>${escapeHtml(text)}</option>`);
+            });
+            return opts.join('');
+        }
+
+        function refreshVehicleMovementSelectors() {
+            const ed = document.getElementById('vehicleExpenseDate')?.value;
+            const fd = document.getElementById('vehicleFuelDate')?.value;
+            const es = document.getElementById('vehicleExpenseMovement');
+            const fs = document.getElementById('vehicleFuelMovement');
+            if (es && ed) es.innerHTML = vehicleMovementOptions(inputToDDMMYYYY(ed));
+            if (fs && fd) fs.innerHTML = vehicleMovementOptions(inputToDDMMYYYY(fd));
+        }
+
+        function getVehicleMovement(id) {
+            return (state.movements || []).find(m => String(m['ID'] || '') === String(id));
+        }
+
+        async function addVehicleExpense(e) {
+            e.preventDefault();
+            const date = inputToDDMMYYYY(document.getElementById('vehicleExpenseDate').value);
+            state.vehicleExpenses.push({id:'VE-'+Date.now(),date,type:document.getElementById('vehicleExpenseType').value,amount:Number(document.getElementById('vehicleExpenseAmount').value)||0,observations:document.getElementById('vehicleExpenseObservation').value.trim(),movementId:document.getElementById('vehicleExpenseMovement').value||''});
+            state.selectedYear = String(parseDate(date).getFullYear());
+            await saveState(); updateAvailableYears(); renderAll();
+            document.getElementById('vehicleExpenseForm').reset();
+            setVehicleDates();
+        }
+
+        async function addVehicleFuel(e) {
+            e.preventDefault();
+            const date = inputToDDMMYYYY(document.getElementById('vehicleFuelDate').value);
+            state.vehicleFuel.push({id:'VF-'+Date.now(),date,amount:Number(document.getElementById('vehicleFuelAmount').value)||0,observations:document.getElementById('vehicleFuelObservation').value.trim(),movementId:document.getElementById('vehicleFuelMovement').value||''});
+            state.selectedYear = String(parseDate(date).getFullYear());
+            await saveState(); updateAvailableYears(); renderAll();
+            document.getElementById('vehicleFuelForm').reset();
+            setVehicleDates();
+        }
+
+        async function deleteVehicleExpense(id) { if(confirm('¿Deseas eliminar este gasto del vehículo?')) { state.vehicleExpenses=state.vehicleExpenses.filter(x=>String(x.id)!==String(id)); await saveState(); updateAvailableYears(); renderAll(); } }
+        async function deleteVehicleFuel(id) { if(confirm('¿Deseas eliminar este repostaje?')) { state.vehicleFuel=state.vehicleFuel.filter(x=>String(x.id)!==String(id)); await saveState(); updateAvailableYears(); renderAll(); } }
+
+        function setVehicleDates() {
+            const today=new Date().toISOString().split('T')[0];
+            ['vehicleExpenseDate','vehicleFuelDate'].forEach(id=>{const el=document.getElementById(id);if(el)el.value=today;});
+            refreshVehicleMovementSelectors();
+        }
+
+        function renderVehicle() {
+            const year=String(state.selectedYear||new Date().getFullYear());
+            const expenses=(state.vehicleExpenses||[]).filter(x=>parseDate(x.date).getFullYear().toString()===year).sort((a,b)=>parseDate(b.date)-parseDate(a.date));
+            const fuel=(state.vehicleFuel||[]).filter(x=>parseDate(x.date).getFullYear().toString()===year).sort((a,b)=>parseDate(b.date)-parseDate(a.date));
+            const expTotal=expenses.reduce((s,x)=>s+Number(x.amount||0),0), fuelTotal=fuel.reduce((s,x)=>s+Number(x.amount||0),0);
+            const set=(id,v)=>{const el=document.getElementById(id);if(el)el.textContent=v;};
+            set('vehicle-total-expenses',formatCurrency(expTotal)); set('vehicle-total-fuel',formatCurrency(fuelTotal)); set('vehicle-total',formatCurrency(expTotal+fuelTotal)); set('vehicle-fuel-count',`${fuel.length} ${fuel.length===1?'repostaje':'repostajes'}`); set('vehicle-count',String(expenses.length+fuel.length));
+            set('vehicle-expense-summary',`${expenses.length} ${expenses.length===1?'registro':'registros'} en ${year}`); set('vehicle-fuel-summary',`${fuel.length} ${fuel.length===1?'repostaje':'repostajes'} en ${year}`);
+            const et=document.getElementById('vehicleExpensesTableBody'); if(et) et.innerHTML=expenses.length?expenses.map(x=>{const m=getVehicleMovement(x.movementId);return `<tr><td class="py-2.5 px-3">${escapeHtml(x.date||'')}</td><td class="py-2.5 px-3">${escapeHtml(x.type||'')}</td><td class="py-2.5 px-3 text-right font-semibold">${formatCurrency(x.amount)}</td><td class="py-2.5 px-3 text-slate-500">${escapeHtml(x.observations||'—')}</td><td class="py-2.5 px-3 text-slate-500">${m?escapeHtml(`${m['Fecha']||''} · ${m['Concepto']||m['Concepto original']||''}`):'—'}</td><td class="py-2.5 px-3 text-center"><button onclick="deleteVehicleExpense('${encodeURIComponent(x.id)}')" class="text-rose-500 p-1"><i class="fa-solid fa-trash-can"></i></button></td></tr>`}).join(''):`<tr><td colspan="6" class="py-8 text-center text-slate-400">No hay gastos del vehículo en ${escapeHtml(year)}.</td></tr>`;
+            const ft=document.getElementById('vehicleFuelTableBody'); if(ft) ft.innerHTML=fuel.length?fuel.map(x=>{const m=getVehicleMovement(x.movementId);return `<tr><td class="py-2.5 px-3">${escapeHtml(x.date||'')}</td><td class="py-2.5 px-3 text-right font-semibold">${formatCurrency(x.amount)}</td><td class="py-2.5 px-3 text-slate-500">${escapeHtml(x.observations||'—')}</td><td class="py-2.5 px-3 text-slate-500">${m?escapeHtml(`${m['Fecha']||''} · ${m['Concepto']||m['Concepto original']||''}`):'—'}</td><td class="py-2.5 px-3 text-center"><button onclick="deleteVehicleFuel('${encodeURIComponent(x.id)}')" class="text-rose-500 p-1"><i class="fa-solid fa-trash-can"></i></button></td></tr>`}).join(''):`<tr><td colspan="5" class="py-8 text-center text-slate-400">No hay carburante registrado en ${escapeHtml(year)}.</td></tr>`;
+            refreshVehicleMovementSelectors();
+        }
+
+        document.addEventListener('DOMContentLoaded',()=>{setVehicleDates(); document.getElementById('vehicleExpenseDate')?.addEventListener('change',refreshVehicleMovementSelectors); document.getElementById('vehicleFuelDate')?.addEventListener('change',refreshVehicleMovementSelectors);});
+
+        function renderAll() {
+            const ratesLabel = document.getElementById('displayRatesLabel');
+            if (ratesLabel) {
+                ratesLabel.innerText = `Aportaciones: ${state.penMonthly}€/m Pens. y ${state.invMonthly}€/m Inv.`;
+            }
+            renderBalancesTable();
+            renderExtraTable();
+            renderExpensesTable();
+            renderBizums();
+            renderSubscriptions();
+            renderKPIs();
+            renderMonthlyBalances();
+            renderCharts();
+            renderLaboral();
+            renderVehicle();
+            if (document.getElementById('content-movements') && !document.getElementById('content-movements').classList.contains('hidden')) {
+                renderMovementsTable();
+            }
+        }
+
+        function renderKPIs() {
+            const filteredBal = getFilteredBalances();
+            
+            if (filteredBal.length === 0) {
+                ['checking', 'savings', 'pension', 'investment', 'total'].forEach(id => {
+                    document.getElementById(`kpi-${id}`).innerText = '0,00 €';
+                });
+                document.getElementById('kpi-date-label').innerText = `Sin registros en ${state.selectedYear}`;
+            } else {
+                const sorted = [...filteredBal].sort((a,b) => parseDate(a.date) - parseDate(b.date));
+                const latest = sorted[sorted.length - 1];
+                const total = (latest.checking || 0) + (latest.savings || 0) + (latest.pension || 0) + (latest.investment || 0);
+
+                document.getElementById('kpi-checking').innerText = formatCurrency(latest.checking);
+                document.getElementById('kpi-savings').innerText = formatCurrency(latest.savings);
+                document.getElementById('kpi-pension').innerText = formatCurrency(latest.pension);
+                document.getElementById('kpi-investment').innerText = formatCurrency(latest.investment);
+                document.getElementById('kpi-total').innerText = formatCurrency(total);
+                document.getElementById('kpi-date-label').innerText = `Actualizado a: ${formatDateDDMMYYYY(latest.date)}`;
+            }
+
+            let filteredExp = getFilteredExpenses();
+            const searchVal = (document.getElementById('expenseSearchInput')?.value || '').toLowerCase().trim();
+            if (searchVal) {
+                filteredExp = filteredExp.filter(e => 
+                    (e.concept || '').toLowerCase().includes(searchVal) || 
+                    (e.category || '').toLowerCase().includes(searchVal) ||
+                    (e.type || '').toLowerCase().includes(searchVal)
+                );
+            }
+            const imp = filteredExp.filter(e => e.type === 'Imprevisto').reduce((sum, e) => sum + (e.amount || 0), 0);
+            document.getElementById('dash-expense-unforeseen').innerText = formatCurrency(imp);
+
+
+            const yearMovements = (state.movements || []).filter(m => {
+                const d = parseDate(m['Fecha']);
+                return d && d.getFullYear().toString() === String(state.selectedYear);
+            });
+            const dashboardBizums = yearMovements.filter(m => /bizum/i.test(String(m['Tipo'] || '') + ' ' + String(m['Concepto'] || '') + ' ' + String(m['Concepto original'] || '')));
+            const dashboardSent = dashboardBizums.filter(m => Number(m['Importe'] || 0) < 0);
+            const dashboardReceived = dashboardBizums.filter(m => Number(m['Importe'] || 0) > 0);
+            const sentAmount = Math.abs(dashboardSent.reduce((sum, m) => sum + Number(m['Importe'] || 0), 0));
+            const receivedAmount = dashboardReceived.reduce((sum, m) => sum + Number(m['Importe'] || 0), 0);
+            const sentEl = document.getElementById('dash-bizum-sent');
+            const sentCountEl = document.getElementById('dash-bizum-sent-count');
+            const receivedEl = document.getElementById('dash-bizum-received');
+            const receivedCountEl = document.getElementById('dash-bizum-received-count');
+            if (sentEl) sentEl.innerText = formatCurrency(sentAmount);
+            if (sentCountEl) sentCountEl.innerText = `${dashboardSent.length} operaciones`;
+            if (receivedEl) receivedEl.innerText = formatCurrency(receivedAmount);
+            if (receivedCountEl) receivedCountEl.innerText = `${dashboardReceived.length} operaciones`;
+
+            renderDashboardSubscriptionCard();
+        }
+
+        function renderMonthlyBalances() {
+            const tbody = document.getElementById('monthlyBalanceBody');
+            tbody.innerHTML = '';
+
+            const filteredBal = getFilteredBalances();
+
+            if (filteredBal.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="6" class="py-4 text-center text-slate-400">No hay registros de saldos para el año ${escapeHtml(state.selectedYear)}.</td></tr>`;
+                return;
+            }
+
+            const sorted = [...filteredBal].sort((a,b) => parseDate(a.date) - parseDate(b.date));
+
+            const monthGroups = {};
+            sorted.forEach(b => {
+                const d = parseDate(b.date);
+                const month = String(d.getMonth() + 1).padStart(2, '0');
+                const key = `${state.selectedYear}-${month}`;
+                monthGroups[key] = b; 
+            });
+
+            const monthKeysAsc = Object.keys(monthGroups).sort();
+            const firstMonthKey = monthKeysAsc[0];
+            const firstData = monthGroups[firstMonthKey];
+
+            const months = [...monthKeysAsc].reverse(); 
+
+            const filteredExtras = state.extraContributions.filter(ex => parseDate(ex.date).getFullYear().toString() === state.selectedYear);
+
+            months.forEach((monthKey) => {
+                const currentData = monthGroups[monthKey];
+                const monthIdx = monthKeysAsc.indexOf(monthKey);
+                const [yearStr, monthNumStr] = monthKey.split('-');
+
+                const endOfMonthDate = new Date(parseInt(yearStr), parseInt(monthNumStr), 0, 23, 59, 59);
+                
+                const extraPen = filteredExtras
+                    .filter(ex => ex.type === 'Pensiones' && parseDate(ex.date) <= endOfMonthDate)
+                    .reduce((sum, ex) => sum + (ex.amount || 0), 0);
+
+                const extraInv = filteredExtras
+                    .filter(ex => ex.type === 'Inversión' && parseDate(ex.date) <= endOfMonthDate)
+                    .reduce((sum, ex) => sum + (ex.amount || 0), 0);
+
+                const penBalance = currentData.pension || 0;
+                const penBase = (firstData.pension || 0) + (monthIdx * state.penMonthly) + extraPen;
+                const penDiff = penBalance - penBase;
+                const penPct = penBase > 0 ? (penDiff / penBase) * 100 : 0;
+
+                const invBalance = currentData.investment || 0;
+                const invBase = (firstData.investment || 0) + (monthIdx * state.invMonthly) + extraInv;
+                const invDiff = invBalance - invBase;
+                const invPct = invBase > 0 ? (invDiff / invBase) * 100 : 0;
+
+                const monthName = new Date(parseInt(yearStr), parseInt(monthNumStr) - 1, 1).toLocaleString('es-ES', { month: 'long' });
+                const capitalizedMonth = monthName.charAt(0).toUpperCase() + monthName.slice(1);
+
+                function renderDiffBadge(diff, pct, isBaseMonth) {
+                    if (isBaseMonth) {
+                        return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">Inicio de año</span>`;
+                    }
+                    const isGain = diff >= 0;
+                    const bgClass = isGain ? 'bg-emerald-100 text-emerald-800 border-emerald-200' : 'bg-rose-100 text-rose-800 border-rose-200';
+                    const icon = isGain ? 'fa-arrow-up' : 'fa-arrow-down';
+                    const sign = isGain ? '+' : '';
+                    const pctFormatted = pct.toFixed(2).replace('.', ',') + '%';
+                    return `
+                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold border ${bgClass}">
+                            <i class="fa-solid ${icon} text-[9px]"></i> ${sign}${formatCurrency(diff)} (${sign}${pctFormatted})
+                        </span>
+                    `;
+                }
+
+                const isBaseMonth = (monthIdx === 0);
+
+                const tr = document.createElement('tr');
+                tr.className = 'hover:bg-slate-50 transition';
+                tr.innerHTML = `
+                    <td class="py-2.5 px-3 font-semibold text-slate-800">${capitalizedMonth}</td>
+                    <td class="py-2.5 px-3 text-center text-slate-500 font-medium">${escapeHtml(formatDateDDMMYYYY(currentData.date))}</td>
+                    <td class="py-2.5 px-3 text-right font-medium text-slate-900">${formatCurrency(penBalance)}</td>
+                    <td class="py-2.5 px-3 text-right">${renderDiffBadge(penDiff, penPct, isBaseMonth)}</td>
+                    <td class="py-2.5 px-3 text-right font-medium text-slate-900">${formatCurrency(invBalance)}</td>
+                    <td class="py-2.5 px-3 text-right">${renderDiffBadge(invDiff, invPct, isBaseMonth)}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function renderBalancesTable() {
+            const tbody = document.getElementById('balancesTableBody');
+            tbody.innerHTML = '';
+
+            const filteredBal = getFilteredBalances();
+
+            if (filteredBal.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="6" class="py-4 text-center text-slate-400">No hay registros de saldos en ${escapeHtml(state.selectedYear)}.</td></tr>`;
+                return;
+            }
+
+            const sorted = [...filteredBal].sort((a,b) => parseDate(a.date) - parseDate(b.date));
+            
+            const groups = {};
+            sorted.forEach(b => {
+                const d = parseDate(b.date);
+                const month = String(d.getMonth() + 1).padStart(2, '0');
+                const key = `${state.selectedYear}-${month}`;
+                if (!groups[key]) groups[key] = [];
+                groups[key].push(b);
+            });
+
+            const monthKeys = Object.keys(groups).sort().reverse();
+
+            monthKeys.forEach((monthKey, groupIdx) => {
+                const items = groups[monthKey];
+                const [year, monthNum] = monthKey.split('-');
+                const monthName = new Date(year, parseInt(monthNum) - 1, 1).toLocaleString('es-ES', { month: 'long' });
+                const capitalizedMonth = monthName.charAt(0).toUpperCase() + monthName.slice(1);
+                
+                const latestInMonth = items[items.length - 1];
+                const monthTotal = (latestInMonth.checking || 0) + (latestInMonth.savings || 0) + (latestInMonth.pension || 0) + (latestInMonth.investment || 0);
+
+                const headerTr = document.createElement('tr');
+                headerTr.className = 'bg-slate-100/80 hover:bg-slate-200/80 cursor-pointer font-bold border-t border-b border-slate-200 transition select-none';
+                headerTr.onclick = () => toggleMonthGroup(monthKey);
+                
+                const isInitiallyExpanded = (groupIdx === 0);
+
+                headerTr.innerHTML = `
+                    <td colspan="5" class="py-2.5 px-3 text-slate-800">
+                        <span class="flex items-center gap-2">
+                            <i id="icon-group-${monthKey}" class="fa-solid ${isInitiallyExpanded ? 'fa-chevron-down' : 'fa-chevron-right'} text-teal-600 text-xs transition-transform"></i>
+                            <span class="text-sm font-bold text-slate-900">${capitalizedMonth} ${year}</span>
+                            <span class="text-[11px] font-medium text-slate-500 bg-white px-2 py-0.5 rounded-full border border-slate-200">${items.length} ${items.length === 1 ? 'registro' : 'registros'}</span>
+                        </span>
+                    </td>
+                    <td class="py-2.5 px-3 text-right text-teal-800 font-bold">${formatCurrency(monthTotal)}</td>
+                    <td class="py-2.5 px-3 text-center text-slate-400 text-xs">
+                        <span class="text-[10px] uppercase font-semibold text-slate-500">Plegar/Ver</span>
+                    </td>
+                `;
+                tbody.appendChild(headerTr);
+
+                items.forEach(b => {
+                    const total = (b.checking || 0) + (b.savings || 0) + (b.pension || 0) + (b.investment || 0);
+                    const childTr = document.createElement('tr');
+                    childTr.className = `month-row-${monthKey} hover:bg-slate-50 transition ${isInitiallyExpanded ? '' : 'hidden'}`;
+                    childTr.innerHTML = `
+                        <td class="py-2 px-3 pl-8 text-slate-700 font-medium">${escapeHtml(formatDateDDMMYYYY(b.date))}</td>
+                        <td class="py-2 px-3 text-right text-slate-700">${formatCurrency(b.checking)}</td>
+                        <td class="py-2 px-3 text-right text-slate-700 font-medium">${formatCurrency(b.savings)}</td>
+                        <td class="py-2 px-3 text-right text-slate-700">${formatCurrency(b.pension)}</td>
+                        <td class="py-2 px-3 text-right text-slate-700">${formatCurrency(b.investment)}</td>
+                        <td class="py-2 px-3 text-right font-semibold text-slate-900">${formatCurrency(total)}</td>
+                        <td class="py-2 px-3 text-center">
+                            <button class="delete-balance-button text-rose-500 hover:text-rose-700 p-1" title="Eliminar registro">
+                                <i class="fa-solid fa-trash-can"></i>
+                            </button>
+                        </td>
+                    `;
+                    childTr.querySelector('.delete-balance-button').addEventListener('click', () => deleteBalance(b.date));
+                    tbody.appendChild(childTr);
+                });
+            });
+        }
+
+        function toggleMonthGroup(monthKey) {
+            const rows = document.querySelectorAll(`.month-row-${monthKey}`);
+            const icon = document.getElementById(`icon-group-${monthKey}`);
+            let isHidden = false;
+            rows.forEach(r => {
+                r.classList.toggle('hidden');
+                if (r.classList.contains('hidden')) isHidden = true;
+            });
+            if (icon) {
+                if (isHidden) {
+                    icon.classList.remove('fa-chevron-down');
+                    icon.classList.add('fa-chevron-right');
+                } else {
+                    icon.classList.remove('fa-chevron-right');
+                    icon.classList.add('fa-chevron-down');
+                }
+            }
+        }
+
+        function toggleAllMonthGroups(expand) {
+            const allRows = document.querySelectorAll('[class*="month-row-"]');
+            const allIcons = document.querySelectorAll('[id*="icon-group-"]');
+            
+            allRows.forEach(r => {
+                if (expand) r.classList.remove('hidden');
+                else r.classList.add('hidden');
+            });
+
+            allIcons.forEach(icon => {
+                if (expand) {
+                    icon.classList.remove('fa-chevron-right');
+                    icon.classList.add('fa-chevron-down');
+                } else {
+                    icon.classList.remove('fa-chevron-down');
+                    icon.classList.add('fa-chevron-right');
+                }
+            });
+        }
+
+        function changeExpenseSort(val) {
+            state.expenseSort = val;
+            renderExpensesTable();
+        }
+
+        function toggleSortHeader(field) {
+            if (field === 'date') {
+                state.expenseSort = state.expenseSort === 'date-desc' ? 'date-asc' : 'date-desc';
+            } else if (field === 'amount') {
+                state.expenseSort = state.expenseSort === 'amount-desc' ? 'amount-asc' : 'amount-desc';
+            } else if (field === 'type') {
+                state.expenseSort = state.expenseSort === 'type-asc' ? 'type-desc' : 'type-asc';
+            } else if (field === 'category') {
+                state.expenseSort = state.expenseSort === 'category-asc' ? 'category-desc' : 'category-asc';
+            }
+            document.getElementById('sortExpensesBy').value = state.expenseSort;
+            renderExpensesTable();
+        }
+
+        function renderExpensesTable() {
+            const tbody = document.getElementById('expensesTableBody');
+            tbody.innerHTML = '';
+
+            let filteredExp = getFilteredExpenses();
+            const searchVal = (document.getElementById('expenseSearchInput')?.value || '').toLowerCase().trim();
+            if (searchVal) {
+                filteredExp = filteredExp.filter(e => 
+                    (e.concept || '').toLowerCase().includes(searchVal) || 
+                    (e.category || '').toLowerCase().includes(searchVal) ||
+                    (e.type || '').toLowerCase().includes(searchVal)
+                );
+            }
+
+            if (filteredExp.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="6" class="py-4 text-center text-slate-400">No hay gastos registrados para el año ${escapeHtml(state.selectedYear)}.</td></tr>`;
+                return;
+            }
+
+            ['date', 'amount', 'type', 'category'].forEach(f => {
+                const icon = document.getElementById(`sortIcon-${f}`);
+                if (icon) {
+                    if (state.expenseSort.startsWith(f)) {
+                        icon.className = state.expenseSort.endsWith('desc') 
+                            ? 'fa-solid fa-sort-down ml-1 text-teal-600' 
+                            : 'fa-solid fa-sort-up ml-1 text-teal-600';
+                    } else {
+                        icon.className = 'fa-solid fa-sort ml-1 text-slate-400';
+                    }
+                }
+            });
+
+            const sorted = [...filteredExp].sort((a, b) => {
+                if (state.expenseSort === 'date-desc') {
+                    return parseDate(b.date) - parseDate(a.date);
+                } else if (state.expenseSort === 'date-asc') {
+                    return parseDate(a.date) - parseDate(b.date);
+                } else if (state.expenseSort === 'amount-desc') {
+                    return (b.amount || 0) - (a.amount || 0);
+                } else if (state.expenseSort === 'amount-asc') {
+                    return (a.amount || 0) - (b.amount || 0);
+                } else if (state.expenseSort === 'type-asc') {
+                    return (a.type || '').localeCompare(b.type || '');
+                } else if (state.expenseSort === 'type-desc') {
+                    return (b.type || '').localeCompare(a.type || '');
+                } else if (state.expenseSort === 'category-asc') {
+                    return (a.category || '').localeCompare(b.category || '');
+                } else if (state.expenseSort === 'category-desc') {
+                    return (b.category || '').localeCompare(a.category || '');
+                }
+                return 0;
+            });
+
+            sorted.forEach(e => {
+                const isImp = e.type === 'Imprevisto';
+                const tr = document.createElement('tr');
+                tr.className = 'hover:bg-slate-50 transition';
+                
+                tr.innerHTML = `
+                    <td class="py-2.5 px-3 text-slate-700 font-semibold">${escapeHtml(formatDateDDMMYYYY(e.date))}</td>
+                    <td class="py-2.5 px-3 font-medium text-slate-800">${escapeHtml(e.concept || '')}</td>
+                    <td class="py-2.5 px-3 text-right font-bold text-slate-900">${formatCurrency(e.amount)}</td>
+                    <td class="py-2.5 px-3 text-center">
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${isImp ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-700'}">
+                            ${escapeHtml(e.type || '')}
+                        </span>
+                    </td>
+                    <td class="py-2.5 px-3 text-center text-slate-600 font-medium">${escapeHtml(e.category || '')}</td>
+                    <td class="py-2.5 px-3 text-slate-500">${escapeHtml(e.observations || '—')}</td>
+                    <td class="py-2.5 px-3 text-center">
+                        <button class="delete-expense-button text-rose-500 hover:text-rose-700 p-1">
+                            <i class="fa-solid fa-trash-can"></i>
+                        </button>
+                    </td>
+                `;
+                tr.querySelector('.delete-expense-button').addEventListener('click', () => deleteExpense(e.id ?? e.concept));
+                tbody.appendChild(tr);
+            });
+        }
+
+        function addBalance(e) {
+            e.preventDefault();
+            const rawDate = document.getElementById('balDate').value; 
+            const date = inputToDDMMYYYY(rawDate); 
+            const entryYear = parseDate(date).getFullYear().toString();
+
+            const checking = parseFloat(document.getElementById('balChecking').value) || 0;
+            const savings = parseFloat(document.getElementById('balSavings').value) || 0;
+            const pension = parseFloat(document.getElementById('balPension').value) || 0;
+            const investment = parseFloat(document.getElementById('balInvestment').value) || 0;
+
+            state.balances = state.balances.filter(b => formatDateDDMMYYYY(b.date) !== date);
+            state.balances.push({ date, checking, savings, pension, investment });
+
+            state.selectedYear = entryYear;
+
+            saveState();
+            updateAvailableYears();
+            populateDefaultSavings();
+            renderAll();
+
+            document.getElementById('balanceForm').reset();
+            document.getElementById('balDate').value = new Date().toISOString().split('T')[0];
+            populateDefaultSavings();
+        }
+
+        function deleteBalance(date) {
+            if(confirm(`¿Deseas eliminar el registro de saldos del ${formatDateDDMMYYYY(date)}?`)) {
+                state.balances = state.balances.filter(b => formatDateDDMMYYYY(b.date) !== formatDateDDMMYYYY(date));
+                saveState();
+                updateAvailableYears();
+                populateDefaultSavings();
+                renderAll();
+            }
+        }
+
+        function addExpense(e) {
+            e.preventDefault();
+            const rawDate = document.getElementById('expDate').value;
+            const date = inputToDDMMYYYY(rawDate);
+            const entryYear = parseDate(date).getFullYear().toString();
+
+            const concept = document.getElementById('expConcept').value;
+            const amount = parseFloat(document.getElementById('expAmount').value) || 0;
+            const type = document.getElementById('expType').value;
+            const category = document.getElementById('expCategory').value;
+            const observations = document.getElementById('expObservations')?.value.trim() || '';
+
+            state.expenses.push({ id: Date.now(), date, concept, amount, type, category, observations });
+
+            state.selectedYear = entryYear;
+
+            saveState();
+            updateAvailableYears();
+            renderAll();
+
+            document.getElementById('expenseForm').reset();
+            document.getElementById('expDate').value = new Date().toISOString().split('T')[0];
+        }
+
+        function deleteExpense(id) {
+            if(confirm('¿Deseas eliminar este gasto?')) {
+                state.expenses = state.expenses.filter(e => e.id !== id && e.concept !== id);
+                saveState();
+                updateAvailableYears();
+                renderAll();
+            }
+        }
+
+        const FINANZAS_API = 'api/finanzas.php';
+
+        function applyDemoModeUI() {
+            if (!DEMO_MODE) return;
+            document.getElementById('demoModeBanner')?.classList.remove('hidden');
+            ['importMovementsHeaderButton', 'linkExcelHeaderButton', 'payrollPdfImportButton'].forEach(id => {
+                document.getElementById(id)?.classList.add('hidden');
+            });
+        }
+
+        function resetDemoData() {
+            if (!DEMO_MODE || !confirm('¿Restablecer los datos ficticios de la demo en este navegador?')) return;
+            ['fin_balances', 'fin_expenses', 'fin_selected_year', 'fin_inv_monthly', 'fin_pen_monthly', 'fin_extra_contributions', 'fin_subscriptions', 'fin_movements', 'fin_payrolls'].forEach(key => localStorage.removeItem(key));
+            location.reload();
+        }
+
+        function openImportModal() {
+            const modal = document.getElementById('movementImportModal');
+            if (!modal) return;
+            modal.classList.remove('hidden');
+            document.getElementById('movementImportStatus').className = 'hidden';
+            document.getElementById('movementImportPreview').classList.add('hidden');
+            document.getElementById('movementImportPreview').innerHTML = '';
+            document.getElementById('movementImportButton').disabled = true;
+            document.getElementById('movementImportFile').value = '';
+        }
+
+        function closeImportModal() {
+            document.getElementById('movementImportModal')?.classList.add('hidden');
+        }
+
+        let pendingMovementImport = null;
+
+        function normaliseHeader(value) {
+            return String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+        }
+
+        function findHeader(headers, aliases) {
+            const map = headers.map(h => ({ raw: h, key: normaliseHeader(h) }));
+            for (const alias of aliases) {
+                const key = normaliseHeader(alias);
+                const exact = map.find(x => x.key === key);
+                if (exact) return exact.raw;
+            }
+            for (const alias of aliases) {
+                const key = normaliseHeader(alias);
+                const partial = map.find(x => x.key.includes(key) || key.includes(x.key));
+                if (partial) return partial.raw;
+            }
+            return null;
+        }
+
+        function parseImportAmount(value) {
+            if (typeof value === 'number') return value;
+            let s = String(value ?? '').trim().replace(/\s/g, '');
+            if (!s) return 0;
+            if (s.includes(',') && s.includes('.')) {
+                if (s.lastIndexOf(',') > s.lastIndexOf('.')) s = s.replace(/\./g, '').replace(',', '.');
+                else s = s.replace(/,/g, '');
+            } else if (s.includes(',')) {
+                s = s.replace(',', '.');
+            }
+            s = s.replace(/[^0-9+\-.]/g, '');
+            const n = Number(s);
+            return Number.isFinite(n) ? n : 0;
+        }
+
+        function parseImportDate(value) {
+            if (value instanceof Date && !isNaN(value.getTime())) return formatDateDDMMYYYY(value);
+            if (typeof value === 'number' && value > 20000 && value < 60000) {
+                const d = new Date(Date.UTC(1899, 11, 30) + value * 86400000);
+                return formatDateDDMMYYYY(d);
+            }
+            const s = String(value ?? '').trim();
+            if (!s) return '';
+            let m = s.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})$/);
+            if (m) return `${m[1].padStart(2,'0')}-${m[2].padStart(2,'0')}-${m[3]}`;
+            m = s.match(/^(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})/);
+            if (m) return `${m[3].padStart(2,'0')}-${m[2].padStart(2,'0')}-${m[1]}`;
+            const d = new Date(s);
+            return isNaN(d.getTime()) ? '' : formatDateDDMMYYYY(d);
+        }
+
+        function movementRuleMatches(rule, movement) {
+            const field = normaliseHeader(rule['Campo'] || 'Concepto original');
+            const needle = String(rule['Contiene'] || '').trim().toLowerCase();
+            if (!needle) return false;
+            let value = '';
+            if (field.includes('banco')) value = movement['Banco'];
+            else if (field.includes('cuenta')) value = movement['Cuenta'];
+            else if (field.includes('tipo')) value = movement['Tipo'];
+            else if (field.includes('categoria')) value = movement['Categoría'];
+            else if (field.includes('subcategoria')) value = movement['Subcategoría'];
+            else if (field.includes('persona') || field.includes('entidad')) value = movement['Persona/Entidad'];
+            else if (field.includes('concepto original') || field.includes('original')) value = movement['Concepto original'];
+            else value = `${movement['Concepto original'] || ''} ${movement['Concepto'] || ''}`;
+            return String(value || '').toLowerCase().includes(needle);
+        }
+
+        function applyImportRules(movement) {
+            const rules = Array.isArray(state.rules) ? [...state.rules].filter(r => String(r['Activa'] ?? 'Sí').toLowerCase() !== 'no' && String(r['Activa'] ?? 'Sí').toLowerCase() !== 'false') : [];
+            rules.sort((a,b) => (Number(b['Prioridad'] || 0) - Number(a['Prioridad'] || 0)));
+            for (const rule of rules) {
+                if (!movementRuleMatches(rule, movement)) continue;
+                if (rule['Tipo']) movement['Tipo'] = String(rule['Tipo']);
+                if (rule['Categoría']) movement['Categoría'] = String(rule['Categoría']);
+                if (rule['Subcategoría']) movement['Subcategoría'] = String(rule['Subcategoría']);
+                movement['Regla'] = String(rule['ID'] || rule['Contiene'] || 'Regla');
+                break;
+            }
+            return movement;
+        }
+
+        function classifyImportedMovement(movement) {
+            const text = `${movement['Concepto original'] || ''} ${movement['Concepto'] || ''}`.toLowerCase();
+            const amount = Number(movement['Importe'] || 0);
+            if (/bizum/.test(text)) {
+                movement['Tipo'] = amount < 0 ? 'Bizum enviado' : 'Bizum recibido';
+                movement['Categoría'] = 'Bizum';
+                movement['Subcategoría'] = amount < 0 ? 'Enviado' : 'Recibido';
+            } else if (/traspaso|transferencia entre|transferencia interna/.test(text)) {
+                movement['Tipo'] = 'Transferencia interna';
+                movement['Categoría'] = 'Transferencia interna';
+                movement['Subcategoría'] = 'Entre cuentas';
+            } else {
+                movement['Tipo'] = amount < 0 ? 'Gasto' : 'Ingreso';
+                movement['Categoría'] = amount < 0 ? 'Otros' : 'Ingresos';
+                movement['Subcategoría'] = amount < 0 ? 'Otros' : 'Otros';
+            }
+            return applyImportRules(movement);
+        }
+
+        async function makeMovementHash(movement) {
+            const canonical = [movement['Banco'], movement['Cuenta'], movement['Fecha'], movement['Fecha valor'], movement['Concepto original'], Number(movement['Importe'] || 0).toFixed(2), Number(movement['Saldo'] || 0).toFixed(2)].join('|');
+            if (window.crypto?.subtle) {
+                const data = new TextEncoder().encode(canonical);
+                const digest = await crypto.subtle.digest('SHA-256', data);
+                return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2,'0')).join('');
+            }
+            return btoa(unescape(encodeURIComponent(canonical))).replace(/[^a-zA-Z0-9]/g,'').slice(0,64);
+        }
+
+        async function previewMovementImport(file) {
+            pendingMovementImport = null;
+            const button = document.getElementById('movementImportButton');
+            const status = document.getElementById('movementImportStatus');
+            const preview = document.getElementById('movementImportPreview');
+            button.disabled = true;
+            preview.classList.add('hidden');
+            if (!file) return;
+            status.className = 'block rounded-lg p-3 bg-slate-50 border border-slate-200 text-slate-600';
+            status.textContent = 'Leyendo archivo...';
+            try {
+                const buffer = await file.arrayBuffer();
+                const wb = XLSX.read(buffer, { type: 'array', cellDates: true });
+                const ws = wb.Sheets[wb.SheetNames[0]];
+                const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', raw: true });
+                if (!rows.length) throw new Error('El archivo no contiene datos.');
+                const headers = rows[0].map(v => String(v ?? '').trim());
+                const bank = document.getElementById('importBank').value;
+                const dateH = findHeader(headers, bank === 'Kutxabank' ? ['Fecha Operación','Fecha'] : ['Fecha','Fecha operación','Fecha operación']);
+                const valueDateH = findHeader(headers, ['Fecha Valor','Fecha valor']);
+                const conceptH = findHeader(headers, ['Concepto','Descripción','Descripcion','Concepto operación','Detalle']);
+                const amountH = findHeader(headers, ['Importe','Importe operación','Amount']);
+                const balanceH = findHeader(headers, ['Saldo','Balance']);
+                if (!dateH || !conceptH || !amountH) throw new Error(`No reconozco el formato de ${bank}. Debe contener al menos Fecha, Concepto e Importe.`);
+                const account = document.getElementById('importAccount').value.trim();
+                const importedAt = new Date().toISOString();
+                const movements = [];
+                for (const row of rows.slice(1)) {
+                    const obj = {};
+                    headers.forEach((h,i) => obj[h] = row[i]);
+                    const date = parseImportDate(obj[dateH]);
+                    if (!date) continue;
+                    const valueDate = valueDateH ? parseImportDate(obj[valueDateH]) : date;
+                    const concept = String(obj[conceptH] ?? '').trim();
+                    const amount = parseImportAmount(obj[amountH]);
+                    const saldo = balanceH ? parseImportAmount(obj[balanceH]) : 0;
+                    if (!concept && amount === 0 && !saldo) continue;
+                    const m = { 'Banco': bank, 'Cuenta': account, 'Fecha': date, 'Fecha valor': valueDate || date, 'Concepto original': concept, 'Importe': amount, 'Saldo': saldo, 'Tipo': '', 'Categoría': '', 'Subcategoría': '', 'Persona/Entidad': '', 'Concepto': concept, 'Observaciones': '', 'Regla': '', 'Estado': 'Importado', 'ID transferencia': '', 'Fecha importación': importedAt };
+                    classifyImportedMovement(m);
+                    m['Hash'] = await makeMovementHash(m);
+                    movements.push(m);
+                }
+                if (!movements.length) throw new Error('No se han encontrado movimientos válidos.');
+                pendingMovementImport = movements;
+                status.className = 'block rounded-lg p-3 bg-indigo-50 border border-indigo-200 text-indigo-800';
+                status.innerHTML = `<strong>${movements.length.toLocaleString('es-ES')} movimientos detectados.</strong> Se comprobarán duplicados antes de guardarlos.`;
+                const sample = movements.slice(0,5);
+                preview.innerHTML = `<table class="w-full text-xs"><thead><tr class="bg-slate-100 text-slate-600 uppercase"><th class="p-2 text-left">Fecha</th><th class="p-2 text-left">Concepto</th><th class="p-2 text-right">Importe</th><th class="p-2 text-left">Tipo</th></tr></thead><tbody>${sample.map(m=>`<tr class="border-t border-slate-100"><td class="p-2">${escapeHtml(m['Fecha'])}</td><td class="p-2">${escapeHtml(m['Concepto original'])}</td><td class="p-2 text-right">${formatCurrency(m['Importe'])}</td><td class="p-2">${escapeHtml(m['Tipo'])}</td></tr>`).join('')}</tbody></table>${movements.length>5?`<div class="p-2 text-center text-[11px] text-slate-400">Mostrando 5 de ${movements.length} movimientos</div>`:''}`;
+                preview.classList.remove('hidden');
+                button.disabled = false;
+            } catch (error) {
+                status.className = 'block rounded-lg p-3 bg-rose-50 border border-rose-200 text-rose-800';
+                status.textContent = 'No se pudo leer el archivo: ' + error.message;
+            }
+        }
+
+        async function removeDuplicateMovements() {
+            if (DEMO_MODE) {
+                const seen = new Set();
+                const before = state.movements.length;
+                state.movements = state.movements.filter(m => {
+                    const key = [m['Fecha'], m['Concepto original'], m['Importe']].join('|');
+                    if (seen.has(key)) return false;
+                    seen.add(key);
+                    return true;
+                });
+                await saveState();
+                populateMovementFilters();
+                renderMovementsTable();
+                alert(`Demo local: se han quitado ${before - state.movements.length} duplicados ficticios.`);
+                return;
+            }
+            if (!confirm('Se buscarán movimientos duplicados en el Excel y se conservará el primer registro de cada uno. ¿Continuar?')) return;
+            const status = document.getElementById('movementImportStatus');
+            status.className = 'block rounded-lg p-3 bg-slate-50 border border-slate-200 text-slate-700';
+            status.textContent = 'Comprobando y limpiando duplicados existentes...';
+            try {
+                const response = await fetch(`${FINANZAS_API}?action=removeDuplicateMovements`, { method:'POST' });
+                const result = await response.json();
+                if (!response.ok || !result.ok) throw new Error(result.error || 'No se pudieron limpiar los duplicados.');
+                status.className = 'block rounded-lg p-3 bg-emerald-50 border border-emerald-200 text-emerald-800';
+                status.innerHTML = result.removed > 0
+                    ? `<strong>Limpiado.</strong> Se han eliminado ${result.removed} duplicados. Quedan ${result.remaining} movimientos.`
+                    : '<strong>Todo correcto.</strong> No se han encontrado duplicados.';
+                await loadStateFromApi();
+                updateAvailableYears();
+                renderAll();
+            } catch (error) {
+                status.className = 'block rounded-lg p-3 bg-rose-50 border border-rose-200 text-rose-800';
+                status.textContent = 'No se pudieron limpiar los duplicados: ' + error.message;
+            }
+        }
+
+        async function importMovementFile() {
+            if (!pendingMovementImport?.length) return;
+            if (DEMO_MODE) {
+                const seen = new Set(state.movements.map(m => [m['Fecha'], m['Concepto original'], m['Importe']].join('|')));
+                const imported = pendingMovementImport.filter(m => {
+                    const key = [m['Fecha'], m['Concepto original'], m['Importe']].join('|');
+                    if (seen.has(key)) return false;
+                    seen.add(key);
+                    return true;
+                });
+                state.movements.push(...imported.map((m, i) => ({ ...m, ID: `DEMO-LOCAL-${Date.now()}-${i}` })));
+                await saveState();
+                populateMovementFilters();
+                renderMovementsTable();
+                const status = document.getElementById('movementImportStatus');
+                status.className = 'block rounded-lg p-3 bg-emerald-50 border border-emerald-200 text-emerald-800';
+                status.textContent = `Demo local: ${imported.length} movimientos añadidos a este navegador. No se han enviado a ningún servidor.`;
+                pendingMovementImport = null;
+                document.getElementById('movementImportButton').innerHTML = '<i class="fa-solid fa-check mr-1"></i> Importados';
+                setTimeout(closeImportModal, 1200);
+                return;
+            }
+            const button = document.getElementById('movementImportButton');
+            const status = document.getElementById('movementImportStatus');
+            button.disabled = true;
+            button.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Importando...';
+            try {
+                const response = await fetch(`${FINANZAS_API}?action=importMovements`, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({movements: pendingMovementImport}) });
+                const result = await response.json();
+                if (!response.ok || !result.ok) throw new Error(result.error || 'No se pudo completar la importación.');
+                status.className = 'block rounded-lg p-3 bg-emerald-50 border border-emerald-200 text-emerald-800';
+                status.innerHTML = `<strong>Importación completada.</strong> ${result.read} leídos · ${result.added} nuevos · ${result.duplicates} duplicados.`;
+                await loadStateFromApi();
+                updateAvailableYears();
+                renderAll();
+                pendingMovementImport = null;
+                button.innerHTML = '<i class="fa-solid fa-check mr-1"></i> Importado';
+                setTimeout(closeImportModal, 900);
+            } catch (error) {
+                status.className = 'block rounded-lg p-3 bg-rose-50 border border-rose-200 text-rose-800';
+                status.textContent = 'No se pudo importar: ' + error.message;
+                button.disabled = false;
+                button.innerHTML = '<i class="fa-solid fa-cloud-arrow-up mr-1"></i> Importar';
+            }
+        }
+
+        async function loadMovementsFromApi() {
+            const summary = document.getElementById('movementSummary');
+            if (DEMO_MODE) {
+                if (summary) summary.innerText = `${state.movements.length} movimientos ficticios de demostración.`;
+                populateMovementFilters();
+                renderMovementsTable();
+                return;
+            }
+            if (summary) summary.innerText = 'Cargando movimientos...';
+            try {
+                const response = await fetch(`${FINANZAS_API}?action=state&_=${Date.now()}`, { cache: 'no-store' });
+                const result = await response.json();
+                if (!response.ok || !result.ok) throw new Error(result.error || 'No se pudo cargar el histórico.');
+
+                state.movements = Array.isArray(result.data?.movements) ? result.data.movements : [];
+                state.movementPage = 1;
+                populateMovementFilters();
+                renderMovementsTable();
+            } catch (error) {
+                console.error('Error cargando movimientos:', error);
+                if (summary) summary.innerText = 'No se pudo cargar el histórico: ' + error.message;
+            }
+        }
+
+        function movementText(value) {
+            return value === null || value === undefined ? '' : String(value);
+        }
+
+        function escapeHtml(value) {
+            return movementText(value)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        function movementDateValue(value) {
+            const d = parseDate(value);
+            return isNaN(d.getTime()) ? 0 : d.getTime();
+        }
+
+        function populateMovementFilters() {
+            const bankSelect = document.getElementById('movementBankFilter');
+            const typeSelect = document.getElementById('movementTypeFilter');
+            if (!bankSelect || !typeSelect) return;
+
+            const currentBank = bankSelect.value;
+            const currentType = typeSelect.value;
+            const banks = [...new Set(state.movements.map(m => movementText(m['Banco'])).filter(Boolean))].sort((a,b) => a.localeCompare(b, 'es'));
+            const types = [...new Set(state.movements.map(m => movementText(m['Tipo'])).filter(Boolean))].sort((a,b) => a.localeCompare(b, 'es'));
+
+            bankSelect.innerHTML = '<option value="">Todos los bancos</option>' + banks.map(v => `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join('');
+            typeSelect.innerHTML = '<option value="">Todos los tipos</option>' + types.map(v => `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join('');
+            bankSelect.value = banks.includes(currentBank) ? currentBank : '';
+            typeSelect.value = types.includes(currentType) ? currentType : '';
+        }
+
+        function getFilteredMovements() {
+            const search = (document.getElementById('movementSearchInput')?.value || '').toLowerCase().trim();
+            const bank = document.getElementById('movementBankFilter')?.value || '';
+            const type = document.getElementById('movementTypeFilter')?.value || '';
+
+            return state.movements.filter(m => {
+                if (bank && movementText(m['Banco']) !== bank) return false;
+                if (type && movementText(m['Tipo']) !== type) return false;
+                if (!search) return true;
+                return Object.values(m).some(v => movementText(v).toLowerCase().includes(search));
+            });
+        }
+
+        function toggleMovementSort(field) {
+            if (state.movementSort.field === field) {
+                state.movementSort.dir = state.movementSort.dir === 'asc' ? 'desc' : 'asc';
+            } else {
+                state.movementSort.field = field;
+                state.movementSort.dir = field === 'Fecha' ? 'desc' : 'asc';
+            }
+            state.movementPage = 1;
+            renderMovementsTable();
+        }
+
+        function renderMovementSortIcons() {
+            ['Fecha','Banco','Cuenta','Concepto','Importe','Saldo','Tipo','Categoría'].forEach(field => {
+                const icon = document.getElementById(`movementSort-${field}`);
+                if (!icon) return;
+                if (state.movementSort.field === field) {
+                    icon.className = state.movementSort.dir === 'desc'
+                        ? 'fa-solid fa-sort-down ml-1 text-teal-600'
+                        : 'fa-solid fa-sort-up ml-1 text-teal-600';
+                } else {
+                    icon.className = 'fa-solid fa-sort ml-1 text-slate-400';
+                }
+            });
+        }
+
+        function renderMovementsTable() {
+            const tbody = document.getElementById('movementsTableBody');
+            if (!tbody) return;
+            tbody.innerHTML = '';
+            renderMovementSortIcons();
+
+            let rows = getFilteredMovements();
+            const field = state.movementSort.field;
+            const direction = state.movementSort.dir === 'asc' ? 1 : -1;
+
+            rows.sort((a,b) => {
+                let av = a[field], bv = b[field];
+                if (field === 'Fecha' || field === 'Fecha valor') {
+                    return (movementDateValue(av) - movementDateValue(bv)) * direction;
+                }
+                if (field === 'Importe' || field === 'Saldo') {
+                    return ((parseFloat(String(av ?? '').replace(',', '.')) || 0) - (parseFloat(String(bv ?? '').replace(',', '.')) || 0)) * direction;
+                }
+                return movementText(av).localeCompare(movementText(bv), 'es', { numeric: true, sensitivity: 'base' }) * direction;
+            });
+
+            const total = rows.length;
+            const pageSize = parseInt(document.getElementById('movementPageSize')?.value || '50', 10);
+            const pageCount = Math.max(1, Math.ceil(total / pageSize));
+            state.movementPage = Math.min(Math.max(1, state.movementPage || 1), pageCount);
+            const start = (state.movementPage - 1) * pageSize;
+            const visible = rows.slice(start, start + pageSize);
+
+            const summary = document.getElementById('movementSummary');
+            if (summary) summary.innerText = total === state.movements.length
+                ? `${total.toLocaleString('es-ES')} movimientos`
+                : `${total.toLocaleString('es-ES')} movimientos filtrados de ${state.movements.length.toLocaleString('es-ES')}`;
+
+            const pageInfo = document.getElementById('movementPageInfo');
+            if (pageInfo) pageInfo.innerText = total ? `Mostrando ${start + 1}-${Math.min(start + pageSize, total)} de ${total}` : 'Sin resultados';
+            const pageNumber = document.getElementById('movementPageNumber');
+            if (pageNumber) pageNumber.innerText = `Página ${state.movementPage} / ${pageCount}`;
+
+            if (!visible.length) {
+                tbody.innerHTML = '<tr><td colspan="8" class="py-8 text-center text-slate-400">No hay movimientos que coincidan con los filtros.</td></tr>';
+                return;
+            }
+
+            visible.forEach(m => {
+                const id = movementText(m['ID']);
+                const amount = parseFloat(String(m['Importe'] ?? '').replace(',', '.')) || 0;
+                const amountClass = amount < 0 ? 'text-rose-700' : 'text-emerald-700';
+                const row = document.createElement('tr');
+                row.className = 'movement-row transition';
+                row.dataset.id = id;
+                row.innerHTML = `
+                    <td class="py-2 px-3 font-semibold text-slate-700 whitespace-nowrap">${escapeHtml(formatDateDDMMYYYY(m['Fecha']))}</td>
+                    <td class="py-2 px-3 text-slate-600 whitespace-nowrap">${escapeHtml(m['Banco'])}</td>
+                    <td class="py-2 px-3 text-slate-800 min-w-[360px]">${escapeHtml(m['Concepto'] || m['Concepto original'])}</td>
+                    <td class="py-2 px-3 text-right font-bold ${amountClass} whitespace-nowrap">${formatCurrency(amount)}</td>
+                    <td class="py-2 px-3 text-right text-slate-700 whitespace-nowrap">${formatCurrency(parseFloat(String(m['Saldo'] ?? '').replace(',', '.')) || 0)}</td>
+                    <td class="py-2 px-3 min-w-[180px]">${escapeHtml(m['Categoría'] || 'Sin categoría')}</td>
+                    <td class="py-2 px-3 text-slate-500 min-w-[260px]">${escapeHtml(m['Observaciones'] || '—')}</td>
+                    <td class="py-2 px-3 text-center whitespace-nowrap">
+                        <button onclick="editMovement('${encodeURIComponent(id)}')" class="text-teal-600 hover:text-teal-800 p-1" title="Editar categoría y observaciones"><i class="fa-solid fa-pen"></i></button>
+                    </td>`;
+                tbody.appendChild(row);
+            });
+        }
+
+        function changeMovementPage(delta) {
+            state.movementPage = Math.max(1, (state.movementPage || 1) + delta);
+            renderMovementsTable();
+        }
+
+        function editMovement(encodedId) {
+            const id = decodeURIComponent(encodedId);
+            const movement = state.movements.find(m => movementText(m['ID']) === id);
+            if (!movement) return;
+            const row = document.querySelector(`#movementsTableBody tr[data-id="${CSS.escape(id)}"]`);
+            if (!row) return;
+            if (row.classList.contains('movement-editing')) return;
+            row.classList.add('movement-editing');
+
+            const category = movementText(movement['Categoría']);
+            const observations = movementText(movement['Observaciones']);
+            row.innerHTML = `
+                <td class="py-2 px-3 font-semibold text-slate-700 whitespace-nowrap">${escapeHtml(formatDateDDMMYYYY(movement['Fecha']))}</td>
+                <td class="py-2 px-3">${escapeHtml(movement['Banco'])}</td>
+                <td class="py-2 px-3 text-slate-800">${escapeHtml(movement['Concepto'] || movement['Concepto original'])}</td>
+                <td class="py-2 px-3 text-right font-bold">${formatCurrency(parseFloat(String(movement['Importe'] ?? '').replace(',', '.')) || 0)}</td>
+                <td class="py-2 px-3 text-right">${formatCurrency(parseFloat(String(movement['Saldo'] ?? '').replace(',', '.')) || 0)}</td>
+                <td class="py-2 px-3"><input data-field="category" value="${escapeHtml(category)}" class="w-full min-w-[150px] border border-slate-300 rounded px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-teal-500"></td>
+                <td class="py-2 px-3"><input data-field="observations" value="${escapeHtml(observations)}" class="w-full min-w-[220px] border border-slate-300 rounded px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-teal-500"></td>
+                <td class="py-2 px-3 text-center whitespace-nowrap">
+                    <button onclick="saveMovementEdit('${encodeURIComponent(id)}')" class="text-emerald-600 hover:text-emerald-800 p-1" title="Guardar"><i class="fa-solid fa-check"></i></button>
+                    <button onclick="renderMovementsTable()" class="text-slate-500 hover:text-slate-700 p-1" title="Cancelar"><i class="fa-solid fa-xmark"></i></button>
+                </td>`;
+        }
+
+        async function saveMovementEdit(encodedId) {
+            const id = decodeURIComponent(encodedId);
+            const row = document.querySelector(`#movementsTableBody tr[data-id="${CSS.escape(id)}"]`);
+            const catEl = row?.querySelector('[data-field="category"]');
+            const obsEl = row?.querySelector('[data-field="observations"]');
+            const movement = state.movements.find(m => movementText(m['ID']) === id);
+            if (!movement || !catEl || !obsEl) return;
+
+            if (DEMO_MODE) {
+                movement['Categoría'] = catEl.value.trim();
+                movement['Observaciones'] = obsEl.value.trim();
+                await saveState();
+                renderMovementsTable();
+                return;
+            }
+
+            try {
+                const response = await fetch(`${FINANZAS_API}?action=updateMovement`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        id,
+                        'Categoría': catEl.value.trim(),
+                        'Observaciones': obsEl.value.trim()
+                    })
+                });
+                const result = await response.json();
+                if (!response.ok || !result.ok) throw new Error(result.error || 'No se pudo guardar el movimiento.');
+
+                if (result.movement) {
+                    Object.assign(movement, result.movement);
+                } else {
+                    movement['Categoría'] = catEl.value.trim();
+                    movement['Observaciones'] = obsEl.value.trim();
+                }
+                renderMovementsTable();
+            } catch (error) {
+                console.error('Error guardando movimiento:', error);
+                alert('No se pudo guardar el movimiento: ' + error.message);
+            }
+        }
+
+        function renderCharts() {
+            const filteredBal = getFilteredBalances();
+            const sorted = [...filteredBal].sort((a,b) => parseDate(a.date) - parseDate(b.date));
+            const labels = sorted.map(b => formatDateDDMMYYYY(b.date));
+
+            const totals = sorted.map(b => (b.checking || 0) + (b.savings || 0) + (b.pension || 0) + (b.investment || 0));
+            const checkings = sorted.map(b => b.checking || 0);
+            const savings = sorted.map(b => b.savings || 0);
+            const pensions = sorted.map(b => b.pension || 0);
+            const investments = sorted.map(b => b.investment || 0);
+
+            const ctxLine = document.getElementById('evolutionChart').getContext('2d');
+            if(evolutionChartInstance) evolutionChartInstance.destroy();
+
+            evolutionChartInstance = new Chart(ctxLine, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [
+                        {
+                            label: 'PATRIMONIO TOTAL',
+                            data: totals,
+                            borderColor: '#0f172a',
+                            backgroundColor: 'rgba(15, 23, 42, 0.05)',
+                            fill: true,
+                            tension: 0.3,
+                            borderWidth: 3,
+                            pointRadius: 4
+                        },
+                        {
+                            label: 'Cuenta Corriente',
+                            data: checkings,
+                            borderColor: '#0f766e',
+                            borderDash: [4, 4],
+                            tension: 0.2,
+                            borderWidth: 2,
+                            pointRadius: 3
+                        },
+                        {
+                            label: 'Plan de Ahorro',
+                            data: savings,
+                            borderColor: '#2563eb',
+                            borderDash: [4, 4],
+                            tension: 0.2,
+                            borderWidth: 2,
+                            pointRadius: 3
+                        },
+                        {
+                            label: 'Plan Pensiones',
+                            data: pensions,
+                            borderColor: '#7c3aed',
+                            borderDash: [4, 4],
+                            tension: 0.2,
+                            borderWidth: 2,
+                            pointRadius: 3
+                        },
+                        {
+                            label: 'Fondo Inversión',
+                            data: investments,
+                            borderColor: '#d97706',
+                            borderDash: [4, 4],
+                            tension: 0.2,
+                            borderWidth: 2,
+                            pointRadius: 3
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { 
+                        legend: { 
+                            display: true, 
+                            position: 'top',
+                            labels: { boxWidth: 12, font: { size: 11 } }
+                        } 
+                    },
+                    scales: {
+                        y: { ticks: { callback: value => value.toLocaleString('es-ES') + ' €' } }
+                    }
+                }
+            });
+
+            const ctxPie = document.getElementById('allocationChart').getContext('2d');
+            if(allocationChartInstance) allocationChartInstance.destroy();
+
+            if(sorted.length > 0) {
+                const latest = sorted[sorted.length - 1];
+                allocationChartInstance = new Chart(ctxPie, {
+                    type: 'doughnut',
+                    data: {
+                        labels: ['Cuenta Corriente', 'Plan de Ahorro', 'Plan Pensiones', 'Fondo Inversión'],
+                        datasets: [{
+                            data: [latest.checking, latest.savings, latest.pension, latest.investment],
+                            backgroundColor: ['#0f766e', '#2563eb', '#7c3aed', '#d97706']
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: { legend: { position: 'bottom' } }
+                    }
+                });
+            }
+        }
+    
+        function updateContributionRates(e) {
+            e.preventDefault();
+            const pen = parseFloat(document.getElementById('cfgPenMonthly').value) || 0;
+            const inv = parseFloat(document.getElementById('cfgInvMonthly').value) || 0;
+
+            state.penMonthly = pen;
+            state.invMonthly = inv;
+
+            saveState();
+            renderAll();
+            alert(`¡Cuotas mensuales actualizadas con éxito! (${pen}€/mes Pensiones y ${inv}€/mes Inversión)`);
+        }
+
+        function addExtraContribution(e) {
+            e.preventDefault();
+            const rawDate = document.getElementById('extraDate').value;
+            const date = inputToDDMMYYYY(rawDate);
+            const type = document.getElementById('extraType').value;
+            const amount = parseFloat(document.getElementById('extraAmount').value) || 0;
+            const note = document.getElementById('extraNote').value || '';
+
+            state.extraContributions.push({
+                id: Date.now(),
+                date,
+                type,
+                amount,
+                note
+            });
+
+            saveState();
+            renderAll();
+
+            document.getElementById('extraForm').reset();
+            document.getElementById('extraDate').value = new Date().toISOString().split('T')[0];
+        }
+
+        function deleteExtraContribution(id) {
+            if (confirm('¿Deseas eliminar esta aportación extraordinaria?')) {
+                state.extraContributions = state.extraContributions.filter(ex => ex.id !== id);
+                saveState();
+                renderAll();
+            }
+        }
+
+        function renderExtraTable() {
+            const tbody = document.getElementById('extraTableBody');
+            if (!tbody) return;
+            tbody.innerHTML = '';
+
+            const filteredExtras = state.extraContributions.filter(ex => parseDate(ex.date).getFullYear().toString() === state.selectedYear);
+
+            if (filteredExtras.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="5" class="py-3 text-center text-slate-400">No hay aportaciones extraordinarias en ${escapeHtml(state.selectedYear)}.</td></tr>`;
+                return;
+            }
+
+            const sorted = [...filteredExtras].sort((a,b) => parseDate(b.date) - parseDate(a.date));
+
+            sorted.forEach(ex => {
+                const tr = document.createElement('tr');
+                tr.className = 'hover:bg-slate-50 transition';
+                tr.innerHTML = `
+                    <td class="py-2 px-3 font-semibold text-slate-800">${escapeHtml(formatDateDDMMYYYY(ex.date))}</td>
+                    <td class="py-2 px-3">
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${ex.type === 'Pensiones' ? 'bg-purple-100 text-purple-800' : 'bg-amber-100 text-amber-800'}">
+                            ${escapeHtml(ex.type || '')}
+                        </span>
+                    </td>
+                    <td class="py-2 px-3 text-right font-bold text-slate-900">${formatCurrency(ex.amount)}</td>
+                    <td class="py-2 px-3 text-slate-600">${escapeHtml(ex.note || '-')}</td>
+                    <td class="py-2 px-3 text-center">
+                        <button class="delete-extra-contribution-button text-rose-500 hover:text-rose-700 p-1">
+                            <i class="fa-solid fa-trash-can"></i>
+                        </button>
+                    </td>
+                `;
+                tr.querySelector('.delete-extra-contribution-button').addEventListener('click', () => deleteExtraContribution(ex.id));
+                tbody.appendChild(tr);
+            });
+        }
+
+    </script>
+
+<div id="laboralPdfViewerModal" class="fixed inset-0 z-[110] hidden items-center justify-center bg-black/60 p-3 sm:p-6">
+  <div class="bg-white rounded-2xl shadow-2xl w-full h-full max-w-6xl flex flex-col overflow-hidden">
+    <div class="px-5 py-3 border-b flex items-center justify-between shrink-0">
+      <div class="font-bold text-slate-800"><i class="fa-solid fa-file-pdf text-rose-500 mr-2"></i>Visualización de nómina</div>
+      <button type="button" onclick="closePayrollDocumentViewer()" class="text-slate-400 hover:text-slate-700 text-xl px-2" title="Cerrar">&times;</button>
+    </div>
+    <div class="flex-1 bg-slate-100 min-h-0">
+      <iframe id="laboralPdfViewerFrame" title="PDF de la nómina" class="w-full h-full border-0"></iframe>
+    </div>
+  </div>
+</div>
+
+<script>
+async function deletePayroll(idEncoded){
+  const id=decodeURIComponent(idEncoded||'').trim();
+  if(!id)return;
+  const payroll=(state.payrolls||[]).find(n=>String(n['ID']||'')===id);
+  const period=payroll?(payroll['Periodo']||''):id;
+  const type=payroll?(payroll['Tipo']||'Normal'):'';
+  if(DEMO_MODE){
+    if(!confirm(`¿Eliminar la nómina ficticia ${period}${type?' ('+type+')':''} de esta demo local?`))return;
+    state.payrolls=(state.payrolls||[]).filter(n=>String(n['ID']||'')!==id);
+    await saveState(); updateAvailableYears(); renderAll(); return;
+  }
+  if(!confirm(`¿Deseas eliminar la nómina ${period}${type?' ('+type+')':''}?\n\nSe eliminará el registro del Excel y el PDF asociado. El movimiento bancario no se eliminará.`))return;
+  try{
+    const r=await fetch('api/finanzas.php?action=deletePayroll',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id})});
+    const d=await r.json();
+    if(!r.ok||!d.ok)throw new Error(d.error||'No se pudo eliminar la nómina.');
+    await loadStateFromApi();
+    updateAvailableYears();
+    renderAll();
+  }catch(e){alert('Error al eliminar la nómina: '+e.message);}
+}
+function viewPayrollDocument(encodedDocument){
+  const documentPath=decodeURIComponent(encodedDocument||'').trim();
+  if(!documentPath)return;
+  const cleanPath=documentPath.replace(/^\/+/, '').replace(/\\/g,'/');
+  if(!cleanPath.toLowerCase().startsWith('documentos/nominas/')){alert('La ruta del documento no es válida.');return;}
+  const modal=document.getElementById('laboralPdfViewerModal');
+  const frame=document.getElementById('laboralPdfViewerFrame');
+  if(!modal||!frame)return;
+  frame.src=`api/finanzas.php?action=viewPayrollPdf&path=${encodeURIComponent(cleanPath)}`;
+  modal.classList.remove('hidden'); modal.classList.add('flex');
+}
+function closePayrollDocumentViewer(){
+  const modal=document.getElementById('laboralPdfViewerModal');
+  const frame=document.getElementById('laboralPdfViewerFrame');
+  if(modal){modal.classList.add('hidden');modal.classList.remove('flex');}
+  if(frame)frame.src='about:blank';
+}
+</script>
+
+<div id="laboralPdfModal" class="fixed inset-0 z-[100] hidden items-center justify-center bg-black/50 p-4">
+  <div class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl">
+    <div class="px-6 py-4 border-b flex items-center justify-between"><h3 class="font-bold text-lg">Importar nómina PDF</h3><button onclick="closeLaboralPdfModal()" class="text-slate-400 hover:text-slate-700 text-xl">&times;</button></div>
+    <div class="p-6 space-y-4">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><div><label class="block text-xs font-semibold text-slate-600 mb-1">Tipo de nómina</label><div id="laboralPayrollType" class="w-full border rounded-lg p-2.5 text-sm bg-slate-50 text-slate-500">Se detectará automáticamente al analizar el PDF</div></div><div><label class="block text-xs font-semibold text-slate-600 mb-1">Archivo PDF</label><input id="laboralPdfFile" type="file" accept="application/pdf,.pdf" class="w-full border rounded-lg p-2.5"></div></div>
+      <div id="laboralPdfStatus" class="text-sm text-slate-500">Selecciona el PDF de la nómina.</div>
+      <div id="laboralPdfPreview" class="text-sm"></div>
+    </div>
+    <div class="px-6 py-4 border-t flex justify-end gap-2"><button onclick="closeLaboralPdfModal()" class="px-4 py-2 border rounded-lg">Cancelar</button><button id="laboralPdfImportBtn" onclick="uploadLaboralPdf()" disabled class="px-4 py-2 rounded-lg bg-teal-600 text-white disabled:bg-slate-300">Guardar nómina</button></div>
+  </div>
+</div>
+<script>
+function openLaboralPdfModal(){const m=document.getElementById('laboralPdfModal');m.classList.remove('hidden');m.classList.add('flex');document.getElementById('laboralPdfFile').value='';document.getElementById('laboralPayrollType').textContent='Se detectará automáticamente al analizar el PDF';document.getElementById('laboralPdfStatus').textContent='Selecciona el PDF de la nómina.';document.getElementById('laboralPdfPreview').innerHTML='';document.getElementById('laboralPdfImportBtn').disabled=true;document.getElementById('laboralPdfImportBtn').textContent='Guardar nómina';document.getElementById('laboralPdfImportBtn').onclick=uploadLaboralPdf;}
+function closeLaboralPdfModal(){const m=document.getElementById('laboralPdfModal');m.classList.add('hidden');m.classList.remove('flex');}
+function escapePdfHtml(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[c]));}
+document.getElementById('laboralPdfFile').addEventListener('change',function(){const f=this.files[0],st=document.getElementById('laboralPdfStatus'),pr=document.getElementById('laboralPdfPreview'),b=document.getElementById('laboralPdfImportBtn');if(!f){b.disabled=true;return;}if(f.size>15*1024*1024){st.textContent='El PDF supera el límite de 15 MB.';b.disabled=true;return;}st.textContent='PDF seleccionado correctamente.';pr.innerHTML='<div class="p-3 rounded-lg bg-slate-50 border"><b>'+escapePdfHtml(f.name)+'</b><br><span class="text-slate-500">'+(f.size/1024/1024).toFixed(2)+' MB</span></div>';b.disabled=false;});
+let pendingLaboralPayroll=null;
+
+async function uploadLaboralPdf(){
+  const f=document.getElementById('laboralPdfFile').files[0],
+        st=document.getElementById('laboralPdfStatus'),
+        pr=document.getElementById('laboralPdfPreview'),
+        b=document.getElementById('laboralPdfImportBtn');
+  if(!f)return;
+  b.disabled=true; st.textContent='Analizando nómina…';
+  try{
+    const fd=new FormData(); fd.append('pdf',f);
+    const r=await fetch('api/finanzas.php?action=uploadPayrollPdf',{method:'POST',body:fd});
+    const d=await r.json();
+    if(!r.ok||!d.ok) throw new Error(d.error||'No se pudo analizar la nómina.');
+    pendingLaboralPayroll=d.payroll; pendingLaboralPayroll.Tipo=pendingLaboralPayroll.tipo||pendingLaboralPayroll.type||'Normal'; pendingLaboralPayroll.candidates=d.candidates||[]; const typeEl=document.getElementById('laboralPayrollType'); if(typeEl){typeEl.textContent=pendingLaboralPayroll.Tipo; typeEl.className='w-full border rounded-lg p-2.5 text-sm bg-teal-50 text-teal-800 font-semibold';}
+    const p=d.payroll, c=d.candidates||[]; const detectedTypeSource=p.typeSource||''; const detectedEmission=p.typeEmission||''; const detectedAffectation=p.typeAffectation||'';
+    let candidateHtml=''; if(detectedTypeSource){ candidateHtml += `<div class="mb-3 text-xs text-slate-500">Tipo detectado: <b>${escapePdfHtml(p.type||'Normal')}</b>${detectedEmission || detectedAffectation ? `<br><span>Emisión: ${escapePdfHtml(detectedEmission||'—')} · Afectación: ${escapePdfHtml(detectedAffectation||'—')}</span>` : ''}</div>`; }
+    const payrollMonth=String(p.period||'').slice(0,7);
+    const monthMovements=(state.movements||[]).filter(m=>String(m['Fecha']||'').slice(0,7)===payrollMonth).sort((a,b)=>movementDateValue(b['Fecha'])-movementDateValue(a['Fecha']));
+    const options=[...c];
+    monthMovements.forEach(m=>{if(!options.some(x=>String(x.id)===String(m['ID']))) options.push({id:m['ID'],date:formatDateDDMMYYYY(m['Fecha']),amount:Number(m['Importe'])||0,concept:m['Concepto']||m['Concepto original']||''});});
+    const selectOptions=options.map(x=>`<option value="${escapePdfHtml(x.id)}">${escapePdfHtml(x.date)} · ${escapePdfHtml(formatCurrency(x.amount))} · ${escapePdfHtml(x.concept||'')}</option>`).join('');
+    if(options.length){
+      candidateHtml += `<div class="mt-4 p-4 rounded-xl border border-teal-200 bg-teal-50">
+        <div class="font-semibold text-teal-900 mb-2">Movimiento bancario</div>
+        <select id="laboralMovementSelect" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white"><option value="">Sin movimiento asociado</option>${selectOptions}</select>
+        <div class="text-xs text-slate-500 mt-2">Se muestra primero el movimiento encontrado automáticamente; puedes cambiarlo manualmente.</div>
+      </div>`;
+      if(c.length) setTimeout(()=>{const el=document.getElementById('laboralMovementSelect');if(el)el.value=String(c[0].id);},0);
+    } else {
+      candidateHtml=`<div class="mt-4 p-4 rounded-xl border bg-amber-50 border-amber-200 text-sm">No se ha encontrado ningún movimiento del mes. La nómina se guardará sin movimiento asociado.</div>`;
+    }
+    pr.innerHTML=`<div class="p-4 rounded-xl bg-slate-50 border">
+      <div class="font-semibold text-slate-900 mb-3">Datos extraídos</div>
+      <div class="grid grid-cols-2 gap-2 text-sm">
+        <div>Periodo</div><div class="font-semibold">${escapePdfHtml(p.period)}</div>
+        <div>Devengos</div><div class="font-semibold">${formatCurrency(p.gross)}</div>
+        <div>Neto</div><div class="font-semibold text-teal-700">${formatCurrency(p.net)}</div>
+                <div>Aportación empresa</div><div class="font-semibold">${formatCurrency(p.company)}</div>
+      </div>
+      ${candidateHtml}
+    </div>`;
+    st.textContent='Revisa los datos y confirma la importación.';
+    b.textContent='Confirmar nómina';
+    b.disabled=false;
+    b.onclick=confirmLaboralPdf;
+  }catch(e){st.textContent='Error: '+e.message;b.disabled=false;}
+}
+
+async function confirmLaboralPdf(){
+  const b=document.getElementById('laboralPdfImportBtn'), st=document.getElementById('laboralPdfStatus');
+  if(!pendingLaboralPayroll)return;
+  b.disabled=true; st.textContent='Guardando nómina en Excel…';
+  try{
+    const movementSelect=document.getElementById('laboralMovementSelect');
+    const movementId=movementSelect ? movementSelect.value : '';
+    const r=await fetch('api/finanzas.php?action=confirmPayrollPdf',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({payroll:pendingLaboralPayroll,movementId:movementId})
+    });
+    const d=await r.json();
+    if(!r.ok||!d.ok)throw new Error(d.error||'No se pudo registrar la nómina.');
+    st.textContent='Nómina registrada correctamente.';
+    b.textContent='Guardada';
+    document.getElementById('laboralPdfPreview').insertAdjacentHTML('afterbegin',
+      '<div class="mb-3 p-3 rounded-lg bg-emerald-50 border border-emerald-200"><b>Importación completada</b><br>ID: '+escapePdfHtml(d.payrollId)+'</div>');
+    if(typeof loadStateFromApi==='function')await loadStateFromApi();
+    if(typeof updateAvailableYears==='function')updateAvailableYears();
+    if(typeof renderAll==='function')renderAll();
+    else if(typeof renderLaboral==='function')renderLaboral();
+    pendingLaboralPayroll=null;
+    setTimeout(()=>closeLaboralPdfModal(),700);
+  }catch(e){st.textContent='Error: '+e.message;b.disabled=false;}
+}
+</script>
+
+</body>
+</html>
