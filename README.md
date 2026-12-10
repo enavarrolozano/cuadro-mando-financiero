@@ -4,6 +4,12 @@ Aplicación web para visualizar y gestionar información financiera personal med
 
 **[🚀 Abrir la demo pública](https://enavarrolozano.github.io/cuadro-mando-financiero/)** · [Ver el código fuente](https://github.com/enavarrolozano/cuadro-mando-financiero)
 
+![Pantalla principal de la demo](images/home.png)
+
+![Registro de saldos](images/saldos.png)
+
+![Gestión de gastos del vehículo](images/vehiculo.png)
+
 ## Demo pública
 
 La demo se publica con GitHub Pages y funciona directamente en el navegador:
